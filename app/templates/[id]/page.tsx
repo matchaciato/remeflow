@@ -80,6 +80,7 @@ export default function TemplateDetailPage() {
 
   const [template, setTemplate] = useState<Template | null>(null);
   const [loading, setLoading] = useState(true);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -101,11 +102,36 @@ export default function TemplateDetailPage() {
     };
 
     fetchTemplate();
-  }, [id]);
+  }, [id, supabase]);
 
-  const handleCheckout = () => {
-    // Navigate to checkout or login check
-    router.push(`/dashboard`);
+  const handleCheckout = async () => {
+    setCheckoutLoading(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        router.push(`/login?redirect=/templates/${id}`);
+        return;
+      }
+
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ templateId: template?.id }),
+      });
+
+      const data = await res.json();
+      if (data.url) {
+        window.location.href = data.url;
+      } else {
+        alert(data.error || "Gagal membuat sesi pembayaran Stripe.");
+      }
+    } catch (err: any) {
+      alert("Terjadi kesalahan. Silakan coba lagi.");
+    } finally {
+      setCheckoutLoading(false);
+    }
   };
 
   if (loading) {
@@ -193,9 +219,10 @@ export default function TemplateDetailPage() {
               <div className="grid grid-cols-2 gap-4">
                 <button
                   onClick={handleCheckout}
-                  className="w-full py-3.5 px-4 rounded-xl text-center text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-md transition-all"
+                  disabled={checkoutLoading}
+                  className="w-full py-3.5 px-4 rounded-xl text-center text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-md transition-all disabled:opacity-55"
                 >
-                  Beli Sekarang
+                  {checkoutLoading ? "Memproses..." : "Beli Sekarang"}
                 </button>
                 <a
                   href={template.demo_url}

@@ -14,14 +14,14 @@ interface PurchasedTemplate {
   id: string;
   name: string;
   category: string;
-  status: "active" | "pending";
+  status: "active" | "pending" | "failed";
   date: string;
   downloadUrl: string;
 }
 
-const templatesSample: PurchasedTemplate[] = [
+const templatesSampleFallback: PurchasedTemplate[] = [
   {
-    id: "tpl-1",
+    id: "kopi-nusantara",
     name: "Kopi Nusantara - Landing Page",
     category: "Kuliner",
     status: "active",
@@ -29,7 +29,7 @@ const templatesSample: PurchasedTemplate[] = [
     downloadUrl: "#",
   },
   {
-    id: "tpl-2",
+    id: "butik-cantik",
     name: "Butik Cantik - E-Commerce",
     category: "Fashion",
     status: "pending",
@@ -42,28 +42,68 @@ export default function DashboardPage() {
   const router = useRouter();
   const supabase = createClient();
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [myTemplates, setMyTemplates] = useState<PurchasedTemplate[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchUser = async () => {
-      const {
-        data: { user: supabaseUser },
-        error,
-      } = await supabase.auth.getUser();
+    const fetchUserAndPurchases = async () => {
+      try {
+        const {
+          data: { user: supabaseUser },
+          error: userError,
+        } = await supabase.auth.getUser();
 
-      if (error || !supabaseUser) {
-        router.push("/login");
-        return;
+        if (userError || !supabaseUser) {
+          router.push("/login");
+          return;
+        }
+
+        setUser({
+          email: supabaseUser.email || "",
+          name: supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "User",
+        });
+
+        // Fetch user purchases from Supabase purchases table
+        const { data: dbPurchases, error: purchasesError } = await supabase
+          .from("purchases")
+          .select(`
+            id,
+            template_id,
+            status,
+            created_at,
+            templates (
+              name,
+              category
+            )
+          `)
+          .eq("user_id", supabaseUser.id);
+
+        if (purchasesError) {
+          throw purchasesError;
+        }
+
+        if (dbPurchases && dbPurchases.length > 0) {
+          const mapped: PurchasedTemplate[] = dbPurchases.map((p: any) => ({
+            id: p.template_id,
+            name: p.templates?.name || p.template_id,
+            category: p.templates?.category || "Website",
+            status: p.status as "active" | "pending" | "failed",
+            date: new Date(p.created_at).toLocaleDateString("id-ID"),
+            downloadUrl: "#",
+          }));
+          setMyTemplates(mapped);
+        } else {
+          setMyTemplates([]);
+        }
+      } catch (err) {
+        // Fallback to sample templates if table queries fail (e.g. database not migrated yet)
+        setMyTemplates(templatesSampleFallback);
+      } finally {
+        setLoading(false);
       }
-
-      setUser({
-        email: supabaseUser.email || "",
-        name: supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "User",
-      });
-      setLoading(false);
     };
 
-    fetchUser();
+    fetchUserAndPurchases();
   }, [router, supabase]);
 
   const handleLogout = async () => {
@@ -154,51 +194,82 @@ export default function DashboardPage() {
         {/* Purchased Items List */}
         <div>
           <h2 className="text-xl font-bold mb-4">Template Saya</h2>
-          <div className="grid gap-6 md:grid-cols-2">
-            {templatesSample.map((tpl) => (
-              <div
-                key={tpl.id}
-                className="rounded-3xl bg-white border border-zinc-200/80 p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm flex flex-col justify-between"
+          {myTemplates.length === 0 ? (
+            <div className="rounded-3xl border border-zinc-200 border-dashed p-12 text-center bg-white dark:bg-zinc-900 dark:border-zinc-800">
+              <svg
+                className="mx-auto h-12 w-12 text-zinc-400"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                aria-hidden="true"
               >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                      {tpl.category}
-                    </span>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
-                        tpl.status === "active"
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
-                          : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
-                      }`}
-                    >
-                      {tpl.status === "active" ? "Aktif" : "Menunggu Pembayaran"}
-                    </span>
-                  </div>
-                  <h3 className="text-lg font-bold mt-2">{tpl.name}</h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-1">Dipesan pada: {tpl.date}</p>
-                </div>
-
-                <div className="mt-6 flex gap-3">
-                  {tpl.status === "active" ? (
-                    <a
-                      href={tpl.downloadUrl}
-                      className="flex-1 text-center py-2.5 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-xs hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200 transition-all"
-                    >
-                      Unduh Template
-                    </a>
-                  ) : (
-                    <Link
-                      href={`/templates/${tpl.id}`}
-                      className="flex-1 text-center py-2.5 px-4 rounded-xl bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-500 transition-all"
-                    >
-                      Bayar Sekarang (Stripe)
-                    </Link>
-                  )}
-                </div>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+                />
+              </svg>
+              <h3 className="mt-2 text-sm font-bold text-zinc-900 dark:text-white">Belum Ada Template</h3>
+              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                Anda belum memiliki atau membeli template website premium saat ini.
+              </p>
+              <div className="mt-6">
+                <Link
+                  href="/templates"
+                  className="inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm font-bold text-white shadow-md transition-all"
+                >
+                  Jelajahi Katalog
+                </Link>
               </div>
-            ))}
-          </div>
+            </div>
+          ) : (
+            <div className="grid gap-6 md:grid-cols-2">
+              {myTemplates.map((tpl) => (
+                <div
+                  key={tpl.id}
+                  className="rounded-3xl bg-white border border-zinc-200/80 p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                        {tpl.category}
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                          tpl.status === "active"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
+                            : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
+                        }`}
+                      >
+                        {tpl.status === "active" ? "Aktif" : "Menunggu Pembayaran"}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-bold mt-2">{tpl.name}</h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-1">Dipesan pada: {tpl.date}</p>
+                  </div>
+
+                  <div className="mt-6 flex gap-3">
+                    {tpl.status === "active" ? (
+                      <a
+                        href={tpl.downloadUrl}
+                        className="flex-1 text-center py-2.5 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-xs hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200 transition-all"
+                      >
+                        Unduh Template
+                      </a>
+                    ) : (
+                      <Link
+                        href={`/templates/${tpl.id}`}
+                        className="flex-1 text-center py-2.5 px-4 rounded-xl bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-500 transition-all"
+                      >
+                        Bayar Sekarang (Stripe)
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </main>
     </div>
