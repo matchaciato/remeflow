@@ -12,6 +12,7 @@ interface UserProfile {
 
 interface PurchasedTemplate {
   id: string;
+  templateId: string;
   name: string;
   category: string;
   status: "active" | "pending" | "failed";
@@ -21,7 +22,8 @@ interface PurchasedTemplate {
 
 const templatesSampleFallback: PurchasedTemplate[] = [
   {
-    id: "kopi-nusantara",
+    id: "fallback-1",
+    templateId: "kopi-nusantara",
     name: "Kopi Nusantara - Landing Page",
     category: "Kuliner",
     status: "active",
@@ -29,7 +31,8 @@ const templatesSampleFallback: PurchasedTemplate[] = [
     downloadUrl: "#",
   },
   {
-    id: "butik-cantik",
+    id: "fallback-2",
+    templateId: "butik-cantik",
     name: "Butik Cantik - E-Commerce",
     category: "Fashion",
     status: "pending",
@@ -84,7 +87,8 @@ export default function DashboardPage() {
 
         if (dbPurchases && dbPurchases.length > 0) {
           const mapped: PurchasedTemplate[] = dbPurchases.map((p: any) => ({
-            id: p.template_id,
+            id: p.id,
+            templateId: p.template_id,
             name: p.templates?.name || p.template_id,
             category: p.templates?.category || "Website",
             status: p.status as "active" | "pending" | "failed",
@@ -259,7 +263,7 @@ export default function DashboardPage() {
                       </a>
                     ) : (
                       <Link
-                        href={`/templates/${tpl.id}`}
+                        href={`/templates/${tpl.templateId}`}
                         className="flex-1 text-center py-2.5 px-4 rounded-xl bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-500 transition-all"
                       >
                         Bayar Sekarang (Stripe)
