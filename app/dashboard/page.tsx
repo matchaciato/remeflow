@@ -1,0 +1,205 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { supabase } from "../../utils/supabase/client";
+
+interface UserProfile {
+  email: string;
+  name: string;
+}
+
+interface PurchasedTemplate {
+  id: string;
+  name: string;
+  category: string;
+  status: "active" | "pending";
+  date: string;
+  downloadUrl: string;
+}
+
+const templatesSample: PurchasedTemplate[] = [
+  {
+    id: "tpl-1",
+    name: "RemeFlow Starter - Landing Page",
+    category: "Culinary & Café",
+    status: "active",
+    date: "2026-06-12",
+    downloadUrl: "#",
+  },
+  {
+    id: "tpl-2",
+    name: "RemeFlow Grow - Multi Page Catalog",
+    category: "Fashion Boutique",
+    status: "pending",
+    date: "2026-06-13",
+    downloadUrl: "#",
+  },
+];
+
+export default function DashboardPage() {
+  const router = useRouter();
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchUser = async () => {
+      const {
+        data: { user: supabaseUser },
+        error,
+      } = await supabase.auth.getUser();
+
+      if (error || !supabaseUser) {
+        router.push("/login");
+        return;
+      }
+
+      setUser({
+        email: supabaseUser.email || "",
+        name: supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "User",
+      });
+      setLoading(false);
+    };
+
+    fetchUser();
+  }, [router]);
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    router.push("/login");
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent mx-auto"></div>
+          <p className="mt-4 text-sm text-zinc-500">Memuat data dasbor...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 transition-colors duration-300">
+      {/* Header */}
+      <header className="border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/80 sticky top-0 z-40">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 items-center justify-between">
+            <Link href="/" className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 shadow-md">
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  strokeWidth={2.5}
+                  stroke="currentColor"
+                  className="h-4.5 w-4.5 text-white"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="m3.75 13.5 10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75Z"
+                  />
+                </svg>
+              </div>
+              <span className="text-lg font-bold tracking-tight">
+                Reme<span className="bg-gradient-to-r from-indigo-600 to-violet-500 bg-clip-text text-transparent">Flow</span>
+              </span>
+            </Link>
+
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-zinc-600 dark:text-zinc-400 hidden sm:inline">
+                {user?.name}
+              </span>
+              <button
+                onClick={handleLogout}
+                className="inline-flex h-9 items-center justify-center rounded-xl border border-zinc-300 px-4 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+              >
+                Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mb-8">
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Dashboard Pengguna</h1>
+          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            Kelola pembelian template website dan status pesanan jasa UMKM Anda.
+          </p>
+        </div>
+
+        {/* User Card */}
+        <div className="mb-8 rounded-3xl bg-white border border-zinc-200/80 p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div>
+            <h2 className="text-lg font-bold">Informasi Akun</h2>
+            <div className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+              <p>Nama: <span className="font-semibold text-zinc-900 dark:text-white">{user?.name}</span></p>
+              <p>Email: <span className="font-semibold text-zinc-900 dark:text-white">{user?.email}</span></p>
+            </div>
+          </div>
+          <Link
+            href="/#harga"
+            className="inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-xs font-bold text-white shadow-md transition-all"
+          >
+            Beli Template Baru
+          </Link>
+        </div>
+
+        {/* Purchased Items List */}
+        <div>
+          <h2 className="text-xl font-bold mb-4">Template Saya</h2>
+          <div className="grid gap-6 md:grid-cols-2">
+            {templatesSample.map((tpl) => (
+              <div
+                key={tpl.id}
+                className="rounded-3xl bg-white border border-zinc-200/80 p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                      {tpl.category}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium border ${
+                        tpl.status === "active"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
+                          : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
+                      }`}
+                    >
+                      {tpl.status === "active" ? "Aktif" : "Menunggu Pembayaran"}
+                    </span>
+                  </div>
+                  <h3 className="text-lg font-bold mt-2">{tpl.name}</h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-1">Dipesan pada: {tpl.date}</p>
+                </div>
+
+                <div className="mt-6 flex gap-3">
+                  {tpl.status === "active" ? (
+                    <a
+                      href={tpl.downloadUrl}
+                      className="flex-1 text-center py-2 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-xs hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200 transition-all"
+                    >
+                      Unduh Template
+                    </a>
+                  ) : (
+                    <Link
+                      href="/#harga"
+                      className="flex-1 text-center py-2 px-4 rounded-xl bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-500 transition-all"
+                    >
+                      Bayar Sekarang (Stripe)
+                    </Link>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
