@@ -2,20 +2,27 @@
 create extension if not exists "uuid-ossp";
 
 -- 1. PROFILES TABLE (Linked to Supabase Auth)
-create table public.profiles (
+create table if not exists public.profiles (
   id uuid references auth.users on delete cascade primary key,
   full_name text,
+  role text check (role in ('admin', 'sponsor', 'user')) default 'user' not null,
   updated_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
+
+-- Migration support for existing schema
+alter table public.profiles add column if not exists role text check (role in ('admin', 'sponsor', 'user')) default 'user';
+update public.profiles set role = 'user' where role is null;
 
 -- Enable Row Level Security (RLS) for profiles
 alter table public.profiles enable row level security;
 
 -- Policies for Profiles
+drop policy if exists "Public profiles are viewable by everyone" on public.profiles;
 create policy "Public profiles are viewable by everyone" 
   on public.profiles for select 
   using (true);
 
+drop policy if exists "Users can update their own profile" on public.profiles;
 create policy "Users can update their own profile" 
   on public.profiles for update 
   using (auth.uid() = id);
@@ -24,11 +31,16 @@ create policy "Users can update their own profile"
 create or replace function public.handle_new_user()
 returns trigger as $$
 begin
-  insert into public.profiles (id, full_name)
-  values (new.id, new.raw_user_meta_data->>'full_name');
+  insert into public.profiles (id, full_name, role)
+  values (
+    new.id, 
+    new.raw_user_meta_data->>'full_name',
+    coalesce(new.raw_user_meta_data->>'role', 'user')
+  );
   return new;
 end;
 $$ language plpgsql security definer;
+
 
 create or replace trigger on_auth_user_created
   after insert on auth.users
@@ -53,10 +65,12 @@ create table public.templates (
 alter table public.templates enable row level security;
 
 -- Policies for Templates
+drop policy if exists "Templates are viewable by everyone" on public.templates;
 create policy "Templates are viewable by everyone" 
   on public.templates for select 
   using (true);
 
+drop policy if exists "Only admins can modify templates" on public.templates;
 create policy "Only admins can modify templates" 
   on public.templates for all 
   using (false);
@@ -77,10 +91,12 @@ create table public.purchases (
 alter table public.purchases enable row level security;
 
 -- Policies for Purchases
+drop policy if exists "Users can view their own purchases" on public.purchases;
 create policy "Users can view their own purchases" 
   on public.purchases for select 
   using (auth.uid() = user_id);
 
+drop policy if exists "Service role or systems can insert/update purchases" on public.purchases;
 create policy "Service role or systems can insert/update purchases" 
   on public.purchases for all 
   using (auth.uid() = user_id);
@@ -102,10 +118,12 @@ create table public.blog_posts (
 alter table public.blog_posts enable row level security;
 
 -- Policies for Blog Posts
+drop policy if exists "Blog posts are viewable by everyone" on public.blog_posts;
 create policy "Blog posts are viewable by everyone" 
   on public.blog_posts for select 
   using (true);
 
+drop policy if exists "Only admins can modify blog posts" on public.blog_posts;
 create policy "Only admins can modify blog posts" 
   on public.blog_posts for all 
   using (false);
@@ -205,10 +223,12 @@ create table if not exists public.sponsors (
 alter table public.sponsors enable row level security;
 
 -- Policies for Sponsors
+drop policy if exists "Sponsors are viewable by everyone" on public.sponsors;
 create policy "Sponsors are viewable by everyone" 
   on public.sponsors for select 
   using (true);
 
+drop policy if exists "Users can view and insert their own sponsorships" on public.sponsors;
 create policy "Users can view and insert their own sponsorships" 
   on public.sponsors for all 
   using (auth.uid() = user_id);
@@ -218,10 +238,12 @@ insert into storage.buckets (id, name, public)
 values ('sponsor-logos', 'sponsor-logos', true)
 on conflict (id) do nothing;
 
+drop policy if exists "Public Access to sponsor-logos" on storage.objects;
 create policy "Public Access to sponsor-logos"
   on storage.objects for select
   using (bucket_id = 'sponsor-logos');
 
+drop policy if exists "Authenticated users can upload sponsor logos" on storage.objects;
 create policy "Authenticated users can upload sponsor logos"
   on storage.objects for insert
   with check (bucket_id = 'sponsor-logos' and auth.role() = 'authenticated');

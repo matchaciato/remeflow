@@ -8,6 +8,7 @@ import { createClient } from "../../utils/supabase/client";
 interface UserProfile {
   email: string;
   name: string;
+  role: "admin" | "sponsor" | "user";
 }
 
 interface PurchasedTemplate {
@@ -44,12 +45,22 @@ const templatesSampleFallback: PurchasedTemplate[] = [
 export default function DashboardPage() {
   const router = useRouter();
   const supabase = createClient();
+  
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [myTemplates, setMyTemplates] = useState<PurchasedTemplate[]>([]);
+  const [activeTab, setActiveTab] = useState<string>("");
   const [loading, setLoading] = useState(true);
 
+  // States for dynamic data
+  const [myTemplates, setMyTemplates] = useState<PurchasedTemplate[]>([]);
+  const [mySponsorships, setMySponsorships] = useState<any[]>([]);
+  
+  // Admin states
+  const [allPurchases, setAllPurchases] = useState<any[]>([]);
+  const [allSponsors, setAllSponsors] = useState<any[]>([]);
+  const [allPosts, setAllPosts] = useState<any[]>([]);
+
   useEffect(() => {
-    const fetchUserAndPurchases = async () => {
+    const fetchUserData = async () => {
       try {
         const {
           data: { user: supabaseUser },
@@ -61,53 +72,104 @@ export default function DashboardPage() {
           return;
         }
 
+        // Fetch profile to verify role
+        const { data: profileData } = await supabase
+          .from("profiles")
+          .select("full_name, role")
+          .eq("id", supabaseUser.id)
+          .single();
+
+        const userRole = (profileData?.role as "admin" | "sponsor" | "user") || "user";
+        const fullName = profileData?.full_name || supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "User";
+
         setUser({
           email: supabaseUser.email || "",
-          name: supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "User",
+          name: fullName,
+          role: userRole,
         });
 
-        // Fetch user purchases from Supabase purchases table
-        const { data: dbPurchases, error: purchasesError } = await supabase
-          .from("purchases")
-          .select(`
-            id,
-            template_id,
-            status,
-            created_at,
-            templates (
-              name,
-              category
-            )
-          `)
-          .eq("user_id", supabaseUser.id);
-
-        if (purchasesError) {
-          throw purchasesError;
+        // Determine default active tab
+        if (userRole === "admin") {
+          setActiveTab("purchases");
+        } else if (userRole === "sponsor") {
+          setActiveTab("my-sponsorship");
+        } else {
+          setActiveTab("my-templates");
         }
 
-        if (dbPurchases && dbPurchases.length > 0) {
-          const mapped: PurchasedTemplate[] = dbPurchases.map((p: any) => ({
-            id: p.id,
-            templateId: p.template_id,
-            name: p.templates?.name || p.template_id,
-            category: p.templates?.category || "Website",
-            status: p.status as "active" | "pending" | "failed",
-            date: new Date(p.created_at).toLocaleDateString("id-ID"),
-            downloadUrl: "#",
-          }));
-          setMyTemplates(mapped);
-        } else {
-          setMyTemplates([]);
+        // 1. Fetch Admin Data
+        if (userRole === "admin") {
+          try {
+            const { data: dbAllPurchases } = await supabase
+              .from("purchases")
+              .select("id, template_id, status, amount, created_at, profiles(full_name), templates(name)")
+              .order("created_at", { ascending: false });
+            if (dbAllPurchases) setAllPurchases(dbAllPurchases);
+          } catch (e) {}
+
+          try {
+            const { data: dbAllSponsors } = await supabase
+              .from("sponsors")
+              .select("*")
+              .order("created_at", { ascending: false });
+            if (dbAllSponsors) setAllSponsors(dbAllSponsors);
+          } catch (e) {}
+
+          try {
+            const { data: dbAllPosts } = await supabase
+              .from("blog_posts")
+              .select("*")
+              .order("published_at", { ascending: false });
+            if (dbAllPosts) setAllPosts(dbAllPosts);
+          } catch (e) {}
+        }
+
+        // 2. Fetch Sponsor Data
+        if (userRole === "sponsor") {
+          try {
+            const { data: dbMySpons } = await supabase
+              .from("sponsors")
+              .select("*")
+              .eq("user_id", supabaseUser.id)
+              .order("created_at", { ascending: false });
+            if (dbMySpons) setMySponsorships(dbMySpons);
+          } catch (e) {}
+        }
+
+        // 3. Fetch Purchased Templates (for users and sponsors)
+        if (userRole === "user" || userRole === "sponsor") {
+          try {
+            const { data: dbPurchases } = await supabase
+              .from("purchases")
+              .select("id, template_id, status, amount, created_at, templates(name, category)")
+              .eq("user_id", supabaseUser.id);
+
+            if (dbPurchases && dbPurchases.length > 0) {
+              const mapped: PurchasedTemplate[] = dbPurchases.map((p: any) => ({
+                id: p.id,
+                templateId: p.template_id,
+                name: p.templates?.name || p.template_id,
+                category: p.templates?.category || "Website",
+                status: p.status as "active" | "pending" | "failed",
+                date: new Date(p.created_at).toLocaleDateString("id-ID"),
+                downloadUrl: "#",
+              }));
+              setMyTemplates(mapped);
+            } else {
+              setMyTemplates([]);
+            }
+          } catch (err) {
+            setMyTemplates(templatesSampleFallback);
+          }
         }
       } catch (err) {
-        // Fallback to sample templates if table queries fail (e.g. database not migrated yet)
-        setMyTemplates(templatesSampleFallback);
+        router.push("/login");
       } finally {
         setLoading(false);
       }
     };
 
-    fetchUserAndPurchases();
+    fetchUserData();
   }, [router, supabase]);
 
   const handleLogout = async () => {
@@ -155,6 +217,9 @@ export default function DashboardPage() {
             </Link>
 
             <div className="flex items-center gap-4">
+              <span className="text-sm font-semibold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 capitalize text-xs">
+                {user?.role === "admin" ? "👑 Admin" : user?.role === "sponsor" ? "🤝 Sponsor" : "👤 User"}
+              </span>
               <span className="text-sm text-zinc-600 dark:text-zinc-400 hidden sm:inline font-medium">
                 {user?.name}
               </span>
@@ -172,9 +237,13 @@ export default function DashboardPage() {
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <div className="mb-8">
-          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Dashboard Pengguna</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Dashboard RemeFlow</h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Kelola pembelian template website dan status pesanan jasa UMKM Anda.
+            {user?.role === "admin" 
+              ? "Kelola sistem, pantau pembayaran klien, artikel blog, dan sponsorship."
+              : user?.role === "sponsor" 
+              ? "Kelola sponsorship brand Anda dan lihat status publikasi logo."
+              : "Kelola template website premium dan status pesanan jasa UMKM Anda."}
           </p>
         </div>
 
@@ -187,91 +256,361 @@ export default function DashboardPage() {
               <p>Email: <span className="font-semibold text-zinc-900 dark:text-white">{user?.email}</span></p>
             </div>
           </div>
-          <Link
-            href="/templates"
-            className="inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-xs font-bold text-white shadow-md transition-all"
-          >
-            Beli Template Baru
-          </Link>
+          {user?.role !== "admin" && (
+            <Link
+              href="/templates"
+              className="inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-xs font-bold text-white shadow-md transition-all"
+            >
+              Beli Template Baru
+            </Link>
+          )}
         </div>
 
-        {/* Purchased Items List */}
-        <div>
-          <h2 className="text-xl font-bold mb-4">Template Saya</h2>
-          {myTemplates.length === 0 ? (
-            <div className="rounded-3xl border border-zinc-200 border-dashed p-12 text-center bg-white dark:bg-zinc-900 dark:border-zinc-800">
-              <svg
-                className="mx-auto h-12 w-12 text-zinc-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                aria-hidden="true"
+        {/* Navigation Tabs based on Role */}
+        <div className="flex border-b border-zinc-200 dark:border-zinc-800 mb-8 gap-4 overflow-x-auto">
+          {user?.role === "admin" && (
+            <>
+              <button
+                onClick={() => setActiveTab("purchases")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "purchases"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
-                />
-              </svg>
-              <h3 className="mt-2 text-sm font-bold text-zinc-900 dark:text-white">Belum Ada Template</h3>
-              <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                Anda belum memiliki atau membeli template website premium saat ini.
-              </p>
-              <div className="mt-6">
-                <Link
-                  href="/templates"
-                  className="inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm font-bold text-white shadow-md transition-all"
-                >
-                  Jelajahi Katalog
+                Pembelian Klien
+              </button>
+              <button
+                onClick={() => setActiveTab("sponsors")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "sponsors"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
+              >
+                Sponsorship Masuk
+              </button>
+              <button
+                onClick={() => setActiveTab("blog")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "blog"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
+              >
+                Artikel Blog
+              </button>
+            </>
+          )}
+
+          {user?.role === "sponsor" && (
+            <>
+              <button
+                onClick={() => setActiveTab("my-sponsorship")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "my-sponsorship"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
+              >
+                Sponsorship Saya
+              </button>
+              <button
+                onClick={() => setActiveTab("my-templates")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "my-templates"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
+              >
+                Template Saya
+              </button>
+            </>
+          )}
+
+          {user?.role === "user" && (
+            <button
+              onClick={() => setActiveTab("my-templates")}
+              className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                activeTab === "my-templates"
+                  ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                  : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+              }`}
+            >
+              Template Saya
+            </button>
+          )}
+        </div>
+
+        {/* Tab Contents */}
+        <div className="space-y-6">
+          {/* Admin: Purchases View */}
+          {activeTab === "purchases" && user?.role === "admin" && (
+            <div>
+              <h2 className="text-xl font-bold mb-4">Daftar Seluruh Pembelian</h2>
+              {allPurchases.length === 0 ? (
+                <p className="text-zinc-500 text-sm py-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl">Belum ada pembelian dari klien.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 text-xs font-bold text-zinc-500 uppercase">
+                        <th className="px-6 py-4">Klien</th>
+                        <th className="px-6 py-4">Template</th>
+                        <th className="px-6 py-4">Status</th>
+                        <th className="px-6 py-4">Harga</th>
+                        <th className="px-6 py-4">Tanggal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                      {allPurchases.map((p) => (
+                        <tr key={p.id} className="hover:bg-zinc-50/40 dark:hover:bg-zinc-800/30">
+                          <td className="px-6 py-4 font-semibold text-zinc-900 dark:text-white">{p.profiles?.full_name || "Tanpa Nama"}</td>
+                          <td className="px-6 py-4">{p.templates?.name || p.template_id}</td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                              p.status === "active"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
+                                : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
+                            }`}>
+                              {p.status === "active" ? "Aktif" : "Tertunda"}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 font-medium text-indigo-600 dark:text-indigo-400">Rp {Number(p.amount).toLocaleString("id-ID")}</td>
+                          <td className="px-6 py-4 text-xs text-zinc-500">{new Date(p.created_at).toLocaleDateString("id-ID")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Admin: Sponsors View */}
+          {activeTab === "sponsors" && user?.role === "admin" && (
+            <div>
+              <h2 className="text-xl font-bold mb-4">Pengajuan & Sponsor Aktif</h2>
+              {allSponsors.length === 0 ? (
+                <p className="text-zinc-500 text-sm py-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl">Belum ada pengajuan sponsorship.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 text-xs font-bold text-zinc-500 uppercase">
+                        <th className="px-6 py-4">Brand / Company</th>
+                        <th className="px-6 py-4">Website</th>
+                        <th className="px-6 py-4">Tier</th>
+                        <th className="px-6 py-4">Nilai</th>
+                        <th className="px-6 py-4">Status</th>
+                        <th className="px-6 py-4">Logo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                      {allSponsors.map((sp) => (
+                        <tr key={sp.id} className="hover:bg-zinc-50/40 dark:hover:bg-zinc-800/30">
+                          <td className="px-6 py-4">
+                            <div className="font-semibold text-zinc-900 dark:text-white">{sp.company_name}</div>
+                            <div className="text-xs text-zinc-400">{sp.email}</div>
+                          </td>
+                          <td className="px-6 py-4">
+                            <a href={sp.website_url} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 hover:underline">
+                              {sp.website_url}
+                            </a>
+                          </td>
+                          <td className="px-6 py-4 capitalize font-semibold">{sp.tier}</td>
+                          <td className="px-6 py-4 font-medium text-emerald-600 dark:text-emerald-400">Rp {Number(sp.amount).toLocaleString("id-ID")}</td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                              sp.status === "active"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
+                                : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
+                            }`}>
+                              {sp.status === "active" ? "Aktif" : "Tertunda"}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            {sp.logo_url && (
+                              <img src={sp.logo_url} alt="logo" className="h-8 w-auto object-contain bg-zinc-100 p-1 rounded border dark:bg-zinc-800 dark:border-zinc-700" />
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Admin: Blog Management View */}
+          {activeTab === "blog" && user?.role === "admin" && (
+            <div>
+              <div className="flex justify-between items-center mb-4">
+                <h2 className="text-xl font-bold">Semua Artikel Blog</h2>
+                <Link href="/blog" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all">
+                  Lihat Halaman Blog
                 </Link>
               </div>
-            </div>
-          ) : (
-            <div className="grid gap-6 md:grid-cols-2">
-              {myTemplates.map((tpl) => (
-                <div
-                  key={tpl.id}
-                  className="rounded-3xl bg-white border border-zinc-200/80 p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                        {tpl.category}
-                      </span>
-                      <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
-                          tpl.status === "active"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
-                            : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
-                        }`}
-                      >
-                        {tpl.status === "active" ? "Aktif" : "Menunggu Pembayaran"}
-                      </span>
+              {allPosts.length === 0 ? (
+                <p className="text-zinc-500 text-sm py-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl">Belum ada artikel blog.</p>
+              ) : (
+                <div className="grid gap-6 md:grid-cols-2">
+                  {allPosts.map((post) => (
+                    <div key={post.id} className="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-sm flex flex-col justify-between">
+                      <div>
+                        <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">{post.category}</span>
+                        <h3 className="text-lg font-bold mt-1 text-zinc-900 dark:text-white">{post.title}</h3>
+                        <p className="text-xs text-zinc-400 mt-2">Penulis: {post.author} • {new Date(post.published_at).toLocaleDateString("id-ID")}</p>
+                      </div>
+                      <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex justify-end">
+                        <Link href={`/blog/${post.id}`} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                          Pratinjau Artikel →
+                        </Link>
+                      </div>
                     </div>
-                    <h3 className="text-lg font-bold mt-2">{tpl.name}</h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-1">Dipesan pada: {tpl.date}</p>
-                  </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
-                  <div className="mt-6 flex gap-3">
-                    {tpl.status === "active" ? (
-                      <a
-                        href={tpl.downloadUrl}
-                        className="flex-1 text-center py-2.5 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-xs hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200 transition-all"
-                      >
-                        Unduh Template
-                      </a>
-                    ) : (
-                      <Link
-                        href={`/templates/${tpl.templateId}`}
-                        className="flex-1 text-center py-2.5 px-4 rounded-xl bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-500 transition-all"
-                      >
-                        Bayar Sekarang (Stripe)
-                      </Link>
-                    )}
+          {/* Sponsor: My Sponsorship */}
+          {activeTab === "my-sponsorship" && user?.role === "sponsor" && (
+            <div>
+              <div className="flex justify-between items-center mb-4">
+                <h2 className="text-xl font-bold">Status Sponsorship Saya</h2>
+                <Link href="/sponsors" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all">
+                  Tambah Sponsorship
+                </Link>
+              </div>
+              {mySponsorships.length === 0 ? (
+                <div className="rounded-3xl border border-zinc-200 border-dashed p-12 text-center bg-white dark:bg-zinc-900 dark:border-zinc-800">
+                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Belum Ada Sponsorship</h3>
+                  <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Anda belum mendaftarkan sponsor brand saat ini.</p>
+                  <Link href="/sponsors" className="mt-6 inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm font-bold text-white shadow transition-all">
+                    Daftar Sponsor Sekarang
+                  </Link>
+                </div>
+              ) : (
+                <div className="grid gap-6 md:grid-cols-2">
+                  {mySponsorships.map((sp) => (
+                    <div key={sp.id} className="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-sm flex flex-col justify-between">
+                      <div>
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 capitalize">Tier {sp.tier}</span>
+                          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                            sp.status === "active"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
+                              : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
+                          }`}>
+                            {sp.status === "active" ? "Aktif" : "Menunggu Pembayaran"}
+                          </span>
+                        </div>
+                        <h3 className="text-lg font-bold mt-3 text-zinc-900 dark:text-white">{sp.company_name}</h3>
+                        <p className="text-xs text-zinc-500 mt-1">Website: <a href={sp.website_url} target="_blank" rel="noopener noreferrer" className="hover:underline text-indigo-500">{sp.website_url}</a></p>
+                        <p className="text-xs text-zinc-500 mt-1">Biaya: <strong className="text-indigo-600 dark:text-indigo-400">Rp {Number(sp.amount).toLocaleString("id-ID")}</strong></p>
+                      </div>
+                      <div className="mt-6 flex items-center justify-between gap-4 pt-4 border-t border-zinc-100 dark:border-zinc-800/60">
+                        {sp.logo_url && (
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-zinc-400">Logo:</span>
+                            <img src={sp.logo_url} alt="logo" className="h-8 w-auto object-contain bg-zinc-50 border p-1 rounded dark:bg-zinc-800" />
+                          </div>
+                        )}
+                        {sp.status !== "active" && sp.payment_intent_id && (
+                          <Link href={`/sponsors`} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow hover:bg-indigo-500 transition-all">
+                            Bayar Sponsorship
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* User/Sponsor: My Templates List */}
+          {activeTab === "my-templates" && (user?.role === "user" || user?.role === "sponsor") && (
+            <div>
+              <h2 className="text-xl font-bold mb-4">Template Saya</h2>
+              {myTemplates.length === 0 ? (
+                <div className="rounded-3xl border border-zinc-200 border-dashed p-12 text-center bg-white dark:bg-zinc-900 dark:border-zinc-800">
+                  <svg
+                    className="mx-auto h-12 w-12 text-zinc-400"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+                    />
+                  </svg>
+                  <h3 className="mt-2 text-sm font-bold text-zinc-900 dark:text-white">Belum Ada Template</h3>
+                  <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+                    Anda belum memiliki atau membeli template website premium saat ini.
+                  </p>
+                  <div className="mt-6">
+                    <Link
+                      href="/templates"
+                      className="inline-flex items-center rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-sm font-bold text-white shadow-md transition-all"
+                    >
+                      Jelajahi Katalog
+                    </Link>
                   </div>
                 </div>
-              ))}
+              ) : (
+                <div className="grid gap-6 md:grid-cols-2">
+                  {myTemplates.map((tpl) => (
+                    <div
+                      key={tpl.id}
+                      className="rounded-3xl bg-white border border-zinc-200/80 p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                            {tpl.category}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                              tpl.status === "active"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
+                                : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
+                            }`}
+                          >
+                            {tpl.status === "active" ? "Aktif" : "Menunggu Pembayaran"}
+                          </span>
+                        </div>
+                        <h3 className="text-lg font-bold mt-2">{tpl.name}</h3>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-500 mt-1">Dipesan pada: {tpl.date}</p>
+                      </div>
+
+                      <div className="mt-6 flex gap-3">
+                        {tpl.status === "active" ? (
+                          <a
+                            href={tpl.downloadUrl}
+                            className="flex-1 text-center py-2.5 px-4 rounded-xl bg-zinc-900 text-white font-semibold text-xs hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-950 dark:hover:bg-zinc-200 transition-all"
+                          >
+                            Unduh Template
+                          </a>
+                        ) : (
+                          <Link
+                            href={`/templates/${tpl.templateId}`}
+                            className="flex-1 text-center py-2.5 px-4 rounded-xl bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-500 transition-all"
+                          >
+                            Bayar Sekarang (Stripe)
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
