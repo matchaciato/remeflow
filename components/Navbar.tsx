@@ -74,6 +74,12 @@ export default function Navbar() {
             >
               Templates
             </Link>
+            <Link
+              href="/blog"
+              className="text-sm font-medium text-zinc-600 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-zinc-50 transition-colors"
+            >
+              Blog
+            </Link>
             <a
               href="#portofolio"
               className="text-sm font-medium text-zinc-600 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-zinc-50 transition-colors"
@@ -170,6 +176,13 @@ export default function Navbar() {
             className="block rounded-lg px-3 py-2 text-base font-medium text-zinc-600 hover:bg-zinc-50 hover:text-indigo-600 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-50"
           >
             Templates
+          </Link>
+          <Link
+            href="/blog"
+            onClick={() => setIsOpen(false)}
+            className="block rounded-lg px-3 py-2 text-base font-medium text-zinc-600 hover:bg-zinc-50 hover:text-indigo-600 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-50"
+          >
+            Blog
           </Link>
           <a
             href="#portofolio"
