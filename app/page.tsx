@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import PricingCard from "../components/PricingCard";
+import { createClient } from "../utils/supabase/client";
 
 const faqs = [
   {
@@ -89,7 +90,22 @@ const portfolios = [
 ];
 
 export default function Home() {
+  const supabase = createClient();
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+  const [sponsors, setSponsors] = useState<any[]>([]);
+
+  useEffect(() => {
+    async function fetchSponsors() {
+      const { data } = await supabase
+        .from("sponsors")
+        .select("*")
+        .eq("status", "active");
+      if (data) {
+        setSponsors(data);
+      }
+    }
+    fetchSponsors();
+  }, []);
 
   const toggleFaq = (index: number) => {
     setOpenFaqIndex(openFaqIndex === index ? null : index);
@@ -145,7 +161,7 @@ export default function Home() {
       <section className="py-8 border-y border-zinc-200/60 bg-zinc-100/50 dark:border-zinc-800/60 dark:bg-zinc-900/40">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <p className="text-center text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-500">
-            Teknologi Sponsor & Partner Kami
+            Teknologi Pendukung Kami
           </p>
           <div className="mt-6 flex flex-wrap justify-center items-center gap-8 md:gap-16 opacity-60 dark:opacity-40">
             <div className="flex items-center gap-2 text-sm font-bold text-zinc-700 dark:text-zinc-300">
@@ -161,6 +177,34 @@ export default function Home() {
               <span className="text-sky-500 text-lg">≈</span> Tailwind CSS
             </div>
           </div>
+
+          {sponsors.length > 0 && (
+            <div className="mt-12 pt-8 border-t border-zinc-200/50 dark:border-zinc-800/50">
+              <p className="text-center text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-500 mb-8">
+                Sponsor Resmi RemeFlow
+              </p>
+              <div className="flex flex-wrap justify-center items-center gap-10 md:gap-16">
+                {sponsors.map((sp) => (
+                  <a
+                    key={sp.id}
+                    href={sp.website_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex flex-col items-center gap-2 group transition-all"
+                  >
+                    <img
+                      src={sp.logo_url}
+                      alt={sp.company_name}
+                      className={`h-12 w-auto object-contain transition-transform group-hover:scale-105 duration-350 ${
+                        sp.tier === "platinum" ? "max-h-16" : sp.tier === "gold" ? "max-h-12" : "max-h-9"
+                      }`}
+                    />
+                    <span className="text-[10px] font-bold text-zinc-400 group-hover:text-indigo-500 uppercase tracking-widest">{sp.company_name}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

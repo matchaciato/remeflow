@@ -33,11 +33,18 @@ export async function POST(req: Request) {
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
 
+    const type = session.metadata?.type;
+    const sponsorId = session.metadata?.sponsorId;
     const purchaseId = session.metadata?.purchaseId;
     const templateId = session.metadata?.templateId;
     const userId = session.metadata?.userId;
 
-    if (purchaseId) {
+    if (type === "sponsorship" && sponsorId) {
+      await supabaseAdmin
+        .from("sponsors")
+        .update({ status: "active" })
+        .eq("id", sponsorId);
+    } else if (purchaseId) {
       // Update existing purchase to active
       await supabaseAdmin
         .from("purchases")
@@ -49,7 +56,7 @@ export async function POST(req: Request) {
         user_id: userId,
         template_id: templateId,
         status: "active",
-        amount: session.amount_total ? session.amount_total / 100 : 0, // Keep in mind IDR is zero-decimal, but if currency is zero-decimal Stripe doesn't multiply. We handle accordingly.
+        amount: session.amount_total ? session.amount_total : 0, // Keep in mind IDR is zero-decimal
         payment_intent_id: session.id,
       });
     }
@@ -57,3 +64,4 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ received: true });
 }
+

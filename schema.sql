@@ -184,3 +184,45 @@ on conflict (id) do update set
   image_url = excluded.image_url,
   category = excluded.category,
   author = excluded.author;
+
+
+-- 6. SPONSORS TABLE (Track brand sponsorships)
+create table if not exists public.sponsors (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users on delete cascade not null,
+  company_name text not null,
+  website_url text not null,
+  email text not null,
+  tier text check (tier in ('silver', 'gold', 'platinum')) not null,
+  logo_url text not null,
+  status text check (status in ('pending', 'active', 'failed')) default 'pending' not null,
+  payment_intent_id text,
+  amount numeric not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+
+-- Enable RLS for sponsors
+alter table public.sponsors enable row level security;
+
+-- Policies for Sponsors
+create policy "Sponsors are viewable by everyone" 
+  on public.sponsors for select 
+  using (true);
+
+create policy "Users can view and insert their own sponsorships" 
+  on public.sponsors for all 
+  using (auth.uid() = user_id);
+
+-- Storage bucket configuration for sponsor-logos if storage schema is available
+insert into storage.buckets (id, name, public)
+values ('sponsor-logos', 'sponsor-logos', true)
+on conflict (id) do nothing;
+
+create policy "Public Access to sponsor-logos"
+  on storage.objects for select
+  using (bucket_id = 'sponsor-logos');
+
+create policy "Authenticated users can upload sponsor logos"
+  on storage.objects for insert
+  with check (bucket_id = 'sponsor-logos' and auth.role() = 'authenticated');
+
