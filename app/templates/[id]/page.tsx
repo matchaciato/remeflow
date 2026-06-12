@@ -1,0 +1,217 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import Link from "next/link";
+import Navbar from "../../../components/Navbar";
+import Footer from "../../../components/Footer";
+import { createClient } from "../../../utils/supabase/client";
+
+interface Template {
+  id: string;
+  name: string;
+  category: string;
+  price: string;
+  description: string;
+  image_url: string;
+  features: string[];
+  demo_url: string;
+}
+
+const mockTemplates: Record<string, Template> = {
+  "kopi-nusantara": {
+    id: "kopi-nusantara",
+    name: "Kopi Nusantara - Landing Page",
+    category: "Kuliner",
+    price: "Rp 499.000",
+    description: "Landing page modern dengan galeri produk kopi lokal dan form kontak WhatsApp.",
+    image_url: "☕",
+    features: [
+      "Desain Responsif untuk Handphone & Tablet",
+      "Optimasi SEO Google tingkat dasar",
+      "Form Pemesanan & Kontak WhatsApp Terintegrasi",
+      "Galeri Foto Produk Menarik",
+      "Hosting Gratis di Vercel & Supabase",
+      "Domain gratis (.my.id / .biz.id)",
+    ],
+    demo_url: "#",
+  },
+  "butik-cantik": {
+    id: "butik-cantik",
+    name: "Butik Cantik - E-Commerce",
+    category: "Fashion",
+    price: "Rp 2.999.000",
+    description: "Toko online pakaian wanita premium dengan integrasi keranjang belanja dan Stripe.",
+    image_url: "👗",
+    features: [
+      "Keranjang Belanja Dinamis",
+      "Integrasi Payment Gateway Stripe",
+      "Autentikasi User (Supabase Auth)",
+      "Database Produk & Stok Supabase",
+      "Admin Panel Sederhana untuk Tambah/Ubah Produk",
+      "Domain gratis (.com / .co.id)",
+    ],
+    demo_url: "#",
+  },
+  "bersih-rapi": {
+    id: "bersih-rapi",
+    name: "Jasa Bersih Rapi - Company Profile",
+    category: "Jasa",
+    price: "Rp 1.499.000",
+    description: "Website company profile profesional untuk penyedia layanan kebersihan rumah tangga.",
+    image_url: "🧹",
+    features: [
+      "Hingga 5 Halaman Profil Perusahaan",
+      "Daftar Detail Layanan & Harga Jasa",
+      "Form Reservasi & Kontak Online",
+      "Testimoni & Review Pelanggan Terintegrasi",
+      "Setup Google Analytics & SEO Utama",
+      "Domain gratis (.com / .co.id)",
+    ],
+    demo_url: "#",
+  },
+};
+
+export default function TemplateDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const id = params?.id as string;
+  const supabase = createClient();
+
+  const [template, setTemplate] = useState<Template | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!id) return;
+
+    const fetchTemplate = async () => {
+      try {
+        const { data, error } = await supabase.from("templates").select("*").eq("id", id).single();
+        if (error) throw error;
+        if (data) {
+          setTemplate(data as Template);
+        } else {
+          setTemplate(mockTemplates[id] || null);
+        }
+      } catch (err) {
+        setTemplate(mockTemplates[id] || null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchTemplate();
+  }, [id]);
+
+  const handleCheckout = () => {
+    // Navigate to checkout or login check
+    router.push(`/dashboard`);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+        <div className="text-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent mx-auto"></div>
+          <p className="mt-4 text-sm text-zinc-500">Memuat detail template...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!template) {
+    return (
+      <div className="flex min-h-screen flex-col justify-between bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50">
+        <Navbar />
+        <div className="text-center py-32 max-w-md mx-auto">
+          <h2 className="text-2xl font-bold">Template Tidak Ditemukan</h2>
+          <p className="mt-2 text-zinc-600 dark:text-zinc-400">Template yang Anda cari tidak tersedia.</p>
+          <Link href="/templates" className="mt-6 inline-flex rounded-xl bg-indigo-600 text-white px-4 py-2 text-sm font-semibold">
+            Kembali ke Katalog
+          </Link>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-50 transition-colors duration-300">
+      <Navbar />
+
+      <main className="flex-grow mx-auto max-w-7xl w-full px-4 py-12 sm:px-6 lg:px-8">
+        <div className="grid gap-12 lg:grid-cols-2">
+          {/* Left: Template Preview Image */}
+          <div className="flex flex-col gap-6">
+            <div className="flex h-[32rem] items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-zinc-900 dark:to-zinc-800 text-[10rem] border border-zinc-200 dark:border-zinc-800 shadow-lg">
+              {template.image_url}
+            </div>
+          </div>
+
+          {/* Right: Info and purchase CTA */}
+          <div className="flex flex-col justify-between">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                {template.category}
+              </span>
+              <h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl text-zinc-900 dark:text-zinc-50">
+                {template.name}
+              </h1>
+              <p className="mt-6 text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                {template.description}
+              </p>
+
+              <div className="mt-8">
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-50">Fitur Utama Template:</h3>
+                <ul className="mt-4 space-y-3">
+                  {template.features.map((feature, idx) => (
+                    <li key={idx} className="flex items-start">
+                      <svg
+                        className="h-5 w-5 text-indigo-500 flex-shrink-0 mt-0.5"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        strokeWidth={2}
+                        stroke="currentColor"
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                      </svg>
+                      <span className="ml-3 text-sm text-zinc-600 dark:text-zinc-400">{feature}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            <div className="mt-10 border-t border-zinc-200 pt-8 dark:border-zinc-800">
+              <div className="flex items-baseline justify-between mb-6">
+                <span className="text-sm text-zinc-500">Harga Satu Kali Pembelian</span>
+                <span className="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">
+                  {template.price}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <button
+                  onClick={handleCheckout}
+                  className="w-full py-3.5 px-4 rounded-xl text-center text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-md transition-all"
+                >
+                  Beli Sekarang
+                </button>
+                <a
+                  href={template.demo_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3.5 px-4 rounded-xl text-center text-sm font-bold text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all"
+                >
+                  Live Demo
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+}

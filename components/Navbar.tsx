@@ -41,6 +41,12 @@ export default function Navbar() {
               Fitur
             </a>
             <a
+              href="/templates"
+              className="text-sm font-medium text-zinc-600 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-zinc-50 transition-colors"
+            >
+              Templates
+            </a>
+            <a
               href="#portofolio"
               className="text-sm font-medium text-zinc-600 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-zinc-50 transition-colors"
             >
@@ -63,7 +69,7 @@ export default function Navbar() {
           {/* CTA & Theme Switcher (Dummy / Interactive) */}
           <div className="hidden md:flex items-center gap-4">
             <a
-              href="#harga"
+              href="/login"
               className="inline-flex h-10 items-center justify-center rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition-all hover:bg-zinc-800 dark:bg-zinc-50 dark:text-zinc-900 dark:hover:bg-zinc-200"
             >
               Mulai Sekarang
@@ -135,7 +141,7 @@ export default function Navbar() {
             FAQ
           </a>
           <a
-            href="#harga"
+            href="/login"
             onClick={() => setIsOpen(false)}
             className="block w-full text-center rounded-xl bg-zinc-900 px-4 py-2.5 text-base font-semibold text-white dark:bg-zinc-50 dark:text-zinc-900"
           >
