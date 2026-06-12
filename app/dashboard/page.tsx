@@ -58,37 +58,38 @@ export default function DashboardPage() {
   const [allPurchases, setAllPurchases] = useState<any[]>([]);
   const [allSponsors, setAllSponsors] = useState<any[]>([]);
   const [allPosts, setAllPosts] = useState<any[]>([]);
+  const [allUsers, setAllUsers] = useState<any[]>([]);
 
-  useEffect(() => {
-    const fetchUserData = async () => {
-      try {
-        const {
-          data: { user: supabaseUser },
-          error: userError,
-        } = await supabase.auth.getUser();
+  const fetchUserData = async () => {
+    try {
+      const {
+        data: { user: supabaseUser },
+        error: userError,
+      } = await supabase.auth.getUser();
 
-        if (userError || !supabaseUser) {
-          router.push("/login");
-          return;
-        }
+      if (userError || !supabaseUser) {
+        router.push("/login");
+        return;
+      }
 
-        // Fetch profile to verify role
-        const { data: profileData } = await supabase
-          .from("profiles")
-          .select("full_name, role")
-          .eq("id", supabaseUser.id)
-          .single();
+      // Fetch profile to verify role
+      const { data: profileData } = await supabase
+        .from("profiles")
+        .select("full_name, role")
+        .eq("id", supabaseUser.id)
+        .single();
 
-        const userRole = (profileData?.role as "admin" | "sponsor" | "user") || "user";
-        const fullName = profileData?.full_name || supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "User";
+      const userRole = (profileData?.role as "admin" | "sponsor" | "user") || "user";
+      const fullName = profileData?.full_name || supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "User";
 
-        setUser({
-          email: supabaseUser.email || "",
-          name: fullName,
-          role: userRole,
-        });
+      setUser({
+        email: supabaseUser.email || "",
+        name: fullName,
+        role: userRole,
+      });
 
-        // Determine default active tab
+      // Determine default active tab if not set
+      if (!activeTab) {
         if (userRole === "admin") {
           setActiveTab("purchases");
         } else if (userRole === "sponsor") {
@@ -96,85 +97,118 @@ export default function DashboardPage() {
         } else {
           setActiveTab("my-templates");
         }
-
-        // 1. Fetch Admin Data
-        if (userRole === "admin") {
-          try {
-            const { data: dbAllPurchases } = await supabase
-              .from("purchases")
-              .select("id, template_id, status, amount, created_at, profiles(full_name), templates(name)")
-              .order("created_at", { ascending: false });
-            if (dbAllPurchases) setAllPurchases(dbAllPurchases);
-          } catch (e) {}
-
-          try {
-            const { data: dbAllSponsors } = await supabase
-              .from("sponsors")
-              .select("*")
-              .order("created_at", { ascending: false });
-            if (dbAllSponsors) setAllSponsors(dbAllSponsors);
-          } catch (e) {}
-
-          try {
-            const { data: dbAllPosts } = await supabase
-              .from("blog_posts")
-              .select("*")
-              .order("published_at", { ascending: false });
-            if (dbAllPosts) setAllPosts(dbAllPosts);
-          } catch (e) {}
-        }
-
-        // 2. Fetch Sponsor Data
-        if (userRole === "sponsor") {
-          try {
-            const { data: dbMySpons } = await supabase
-              .from("sponsors")
-              .select("*")
-              .eq("user_id", supabaseUser.id)
-              .order("created_at", { ascending: false });
-            if (dbMySpons) setMySponsorships(dbMySpons);
-          } catch (e) {}
-        }
-
-        // 3. Fetch Purchased Templates (for users and sponsors)
-        if (userRole === "user" || userRole === "sponsor") {
-          try {
-            const { data: dbPurchases } = await supabase
-              .from("purchases")
-              .select("id, template_id, status, amount, created_at, templates(name, category)")
-              .eq("user_id", supabaseUser.id);
-
-            if (dbPurchases && dbPurchases.length > 0) {
-              const mapped: PurchasedTemplate[] = dbPurchases.map((p: any) => ({
-                id: p.id,
-                templateId: p.template_id,
-                name: p.templates?.name || p.template_id,
-                category: p.templates?.category || "Website",
-                status: p.status as "active" | "pending" | "failed",
-                date: new Date(p.created_at).toLocaleDateString("id-ID"),
-                downloadUrl: "#",
-              }));
-              setMyTemplates(mapped);
-            } else {
-              setMyTemplates([]);
-            }
-          } catch (err) {
-            setMyTemplates(templatesSampleFallback);
-          }
-        }
-      } catch (err) {
-        router.push("/login");
-      } finally {
-        setLoading(false);
       }
-    };
 
+      // 1. Fetch Admin Data
+      if (userRole === "admin") {
+        try {
+          const { data: dbAllPurchases } = await supabase
+            .from("purchases")
+            .select("id, template_id, status, amount, created_at, profiles(full_name), templates(name)")
+            .order("created_at", { ascending: false });
+          if (dbAllPurchases) setAllPurchases(dbAllPurchases);
+        } catch (e) {}
+
+        try {
+          const { data: dbAllSponsors } = await supabase
+            .from("sponsors")
+            .select("*")
+            .order("created_at", { ascending: false });
+          if (dbAllSponsors) setAllSponsors(dbAllSponsors);
+        } catch (e) {}
+
+        try {
+          const { data: dbAllPosts } = await supabase
+            .from("blog_posts")
+            .select("*")
+            .order("published_at", { ascending: false });
+          if (dbAllPosts) setAllPosts(dbAllPosts);
+        } catch (e) {}
+
+        try {
+          const { data: dbAllUsers } = await supabase
+            .from("profiles")
+            .select("id, full_name, role, updated_at")
+            .order("updated_at", { ascending: false });
+          if (dbAllUsers) setAllUsers(dbAllUsers);
+        } catch (e) {}
+      }
+
+      // 2. Fetch Sponsor Data
+      if (userRole === "sponsor") {
+        try {
+          const { data: dbMySpons } = await supabase
+            .from("sponsors")
+            .select("*")
+            .eq("user_id", supabaseUser.id)
+            .order("created_at", { ascending: false });
+          if (dbMySpons) setMySponsorships(dbMySpons);
+        } catch (e) {}
+      }
+
+      // 3. Fetch Purchased Templates (for users and sponsors)
+      if (userRole === "user" || userRole === "sponsor") {
+        try {
+          const { data: dbPurchases } = await supabase
+            .from("purchases")
+            .select("id, template_id, status, amount, created_at, templates(name, category)")
+            .eq("user_id", supabaseUser.id);
+
+          if (dbPurchases && dbPurchases.length > 0) {
+            const mapped: PurchasedTemplate[] = dbPurchases.map((p: any) => ({
+              id: p.id,
+              templateId: p.template_id,
+              name: p.templates?.name || p.template_id,
+              category: p.templates?.category || "Website",
+              status: p.status as "active" | "pending" | "failed",
+              date: new Date(p.created_at).toLocaleDateString("id-ID"),
+              downloadUrl: "#",
+            }));
+            setMyTemplates(mapped);
+          } else {
+            setMyTemplates([]);
+          }
+        } catch (err) {
+          setMyTemplates(templatesSampleFallback);
+        }
+      }
+    } catch (err) {
+      router.push("/login");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchUserData();
   }, [router, supabase]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     router.push("/login");
+  };
+
+  const handleUpdateRole = async (userId: string, newRole: string) => {
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ role: newRole })
+        .eq("id", userId);
+
+      if (error) {
+        throw error;
+      }
+
+      alert("Role berhasil diperbarui!");
+      // Refresh user profiles
+      const { data: dbAllUsers } = await supabase
+        .from("profiles")
+        .select("id, full_name, role, updated_at")
+        .order("updated_at", { ascending: false });
+      if (dbAllUsers) setAllUsers(dbAllUsers);
+    } catch (err: any) {
+      alert("Gagal mengubah role: " + err.message);
+    }
   };
 
   if (loading) {
@@ -240,7 +274,7 @@ export default function DashboardPage() {
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Dashboard RemeFlow</h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             {user?.role === "admin" 
-              ? "Kelola sistem, pantau pembayaran klien, artikel blog, dan sponsorship."
+              ? "Kelola sistem, pantau pembayaran klien, artikel blog, sponsorship, dan hak akses user."
               : user?.role === "sponsor" 
               ? "Kelola sponsorship brand Anda dan lihat status publikasi logo."
               : "Kelola template website premium dan status pesanan jasa UMKM Anda."}
@@ -299,6 +333,16 @@ export default function DashboardPage() {
                 }`}
               >
                 Artikel Blog
+              </button>
+              <button
+                onClick={() => setActiveTab("users")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "users"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
+              >
+                Kelola Pengguna
               </button>
             </>
           )}
@@ -470,6 +514,59 @@ export default function DashboardPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Admin: Users Management View */}
+          {activeTab === "users" && user?.role === "admin" && (
+            <div>
+              <h2 className="text-xl font-bold mb-4">Kelola Role Pengguna</h2>
+              {allUsers.length === 0 ? (
+                <p className="text-zinc-500 text-sm py-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl">Tidak ada pengguna.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 text-xs font-bold text-zinc-500 uppercase">
+                        <th className="px-6 py-4">Nama</th>
+                        <th className="px-6 py-4">ID User</th>
+                        <th className="px-6 py-4">Role Saat Ini</th>
+                        <th className="px-6 py-4">Ubah Role</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                      {allUsers.map((u) => (
+                        <tr key={u.id} className="hover:bg-zinc-50/40 dark:hover:bg-zinc-800/30">
+                          <td className="px-6 py-4 font-semibold text-zinc-900 dark:text-white">{u.full_name || "Tanpa Nama"}</td>
+                          <td className="px-6 py-4 text-xs text-zinc-500 font-mono">{u.id}</td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border capitalize ${
+                              u.role === "admin"
+                                ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400"
+                                : u.role === "sponsor"
+                                ? "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-400"
+                                : "bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-850 dark:text-zinc-400"
+                            }`}>
+                              {u.role}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <select
+                              value={u.role}
+                              onChange={(e) => handleUpdateRole(u.id, e.target.value)}
+                              className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-xs focus:outline-none dark:bg-zinc-800 dark:text-white"
+                            >
+                              <option value="user">User</option>
+                              <option value="sponsor">Sponsor</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>

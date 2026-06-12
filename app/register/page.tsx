@@ -13,7 +13,6 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [role, setRole] = useState("user");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -37,7 +36,7 @@ export default function RegisterPage() {
         options: {
           data: {
             full_name: name,
-            role: role,
+            role: "user",
           },
         },
       });
@@ -152,23 +151,6 @@ export default function RegisterPage() {
                     className="mt-2 block w-full rounded-xl border border-zinc-300 px-4 py-3 text-sm placeholder-zinc-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
                     placeholder="nama@umkm.com"
                   />
-                </div>
-
-                <div>
-                  <label htmlFor="role" className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                    Daftar Sebagai
-                  </label>
-                  <select
-                    id="role"
-                    name="role"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                    className="mt-2 block w-full rounded-xl border border-zinc-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
-                  >
-                    <option value="user">UMKM / Pembeli Template (User)</option>
-                    <option value="sponsor">Sponsor / Partner (Sponsor)</option>
-                    <option value="admin">Administrator (Admin - Testing)</option>
-                  </select>
                 </div>
 
                 <div>
