@@ -21,6 +21,64 @@ interface PurchasedTemplate {
   downloadUrl: string;
 }
 
+interface Sponsor {
+  id: string;
+  user_id: string;
+  company_name: string;
+  website_url: string;
+  email: string;
+  tier: string;
+  logo_url: string | null;
+  status: string;
+  amount: number;
+  payment_intent_id?: string | null;
+  created_at: string;
+}
+
+interface AdminPurchase {
+  id: string;
+  template_id: string;
+  status: string;
+  amount: number;
+  created_at: string;
+  profiles: {
+    full_name: string | null;
+  } | null;
+  templates: {
+    name: string;
+  } | null;
+}
+
+interface AdminUser {
+  id: string;
+  full_name: string | null;
+  role: "admin" | "sponsor" | "user";
+  updated_at: string;
+}
+
+interface BlogPost {
+  id: string;
+  title: string;
+  summary: string;
+  content: string;
+  image_url: string;
+  category: string;
+  author: string;
+  published_at: string;
+}
+
+interface DBPurchaseItem {
+  id: string;
+  template_id: string;
+  status: string;
+  amount: number;
+  created_at: string;
+  templates: {
+    name: string;
+    category: string;
+  } | null;
+}
+
 const templatesSampleFallback: PurchasedTemplate[] = [
   {
     id: "fallback-1",
@@ -52,13 +110,13 @@ export default function DashboardPage() {
 
   // States for dynamic data
   const [myTemplates, setMyTemplates] = useState<PurchasedTemplate[]>([]);
-  const [mySponsorships, setMySponsorships] = useState<any[]>([]);
+  const [mySponsorships, setMySponsorships] = useState<Sponsor[]>([]);
   
   // Admin states
-  const [allPurchases, setAllPurchases] = useState<any[]>([]);
-  const [allSponsors, setAllSponsors] = useState<any[]>([]);
-  const [allPosts, setAllPosts] = useState<any[]>([]);
-  const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [allPurchases, setAllPurchases] = useState<AdminPurchase[]>([]);
+  const [allSponsors, setAllSponsors] = useState<Sponsor[]>([]);
+  const [allPosts, setAllPosts] = useState<BlogPost[]>([]);
+  const [allUsers, setAllUsers] = useState<AdminUser[]>([]);
 
   const fetchUserData = async () => {
     try {
@@ -106,7 +164,7 @@ export default function DashboardPage() {
             .from("purchases")
             .select("id, template_id, status, amount, created_at, profiles(full_name), templates(name)")
             .order("created_at", { ascending: false });
-          if (dbAllPurchases) setAllPurchases(dbAllPurchases);
+          if (dbAllPurchases) setAllPurchases(dbAllPurchases as unknown as AdminPurchase[]);
         } catch (e) {}
 
         try {
@@ -114,7 +172,7 @@ export default function DashboardPage() {
             .from("sponsors")
             .select("*")
             .order("created_at", { ascending: false });
-          if (dbAllSponsors) setAllSponsors(dbAllSponsors);
+          if (dbAllSponsors) setAllSponsors(dbAllSponsors as unknown as Sponsor[]);
         } catch (e) {}
 
         try {
@@ -122,7 +180,7 @@ export default function DashboardPage() {
             .from("blog_posts")
             .select("*")
             .order("published_at", { ascending: false });
-          if (dbAllPosts) setAllPosts(dbAllPosts);
+          if (dbAllPosts) setAllPosts(dbAllPosts as unknown as BlogPost[]);
         } catch (e) {}
 
         try {
@@ -130,7 +188,7 @@ export default function DashboardPage() {
             .from("profiles")
             .select("id, full_name, role, updated_at")
             .order("updated_at", { ascending: false });
-          if (dbAllUsers) setAllUsers(dbAllUsers);
+          if (dbAllUsers) setAllUsers(dbAllUsers as unknown as AdminUser[]);
         } catch (e) {}
       }
 
@@ -142,7 +200,7 @@ export default function DashboardPage() {
             .select("*")
             .eq("user_id", supabaseUser.id)
             .order("created_at", { ascending: false });
-          if (dbMySpons) setMySponsorships(dbMySpons);
+          if (dbMySpons) setMySponsorships(dbMySpons as unknown as Sponsor[]);
         } catch (e) {}
       }
 
@@ -155,7 +213,7 @@ export default function DashboardPage() {
             .eq("user_id", supabaseUser.id);
 
           if (dbPurchases && dbPurchases.length > 0) {
-            const mapped: PurchasedTemplate[] = dbPurchases.map((p: any) => ({
+            const mapped: PurchasedTemplate[] = (dbPurchases as unknown as DBPurchaseItem[]).map((p) => ({
               id: p.id,
               templateId: p.template_id,
               name: p.templates?.name || p.template_id,
@@ -205,9 +263,10 @@ export default function DashboardPage() {
         .from("profiles")
         .select("id, full_name, role, updated_at")
         .order("updated_at", { ascending: false });
-      if (dbAllUsers) setAllUsers(dbAllUsers);
-    } catch (err: any) {
-      alert("Gagal mengubah role: " + err.message);
+      if (dbAllUsers) setAllUsers(dbAllUsers as unknown as AdminUser[]);
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : "Terjadi kesalahan";
+      alert("Gagal mengubah role: " + errorMessage);
     }
   };
 
