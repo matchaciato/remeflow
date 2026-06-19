@@ -80,7 +80,7 @@ export async function POST(req: Request) {
               name: templateName,
               description: `Pembelian website template premium ${templateName} untuk UMKM`,
             },
-            unit_amount: templatePrice * 100, // Stripe expects amounts in cents/subunit (IDR doesn't use subunits but Stripe standardizes with 100 multiplier or expects exact unit. For IDR, Stripe accepts zero-decimal but depends on version. We standardize with IDR rules. Wait, Stripe IDR currency is zero-decimal. Yes, Stripe currencies like IDR, JPY are zero-decimal! So unit_amount should be exactly templatePrice without multiplying by 100. Let's make sure it is exactly templatePrice).
+            unit_amount: templatePrice,
           },
           quantity: 1,
         },
