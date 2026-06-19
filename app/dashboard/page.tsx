@@ -118,6 +118,20 @@ export default function DashboardPage() {
   const [allPosts, setAllPosts] = useState<BlogPost[]>([]);
   const [allUsers, setAllUsers] = useState<AdminUser[]>([]);
 
+  // Success alert states
+  const [showSuccessAlert, setShowSuccessAlert] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+
+  // Admin blog form states
+  const [showBlogForm, setShowBlogForm] = useState(false);
+  const [blogId, setBlogId] = useState("");
+  const [blogTitle, setBlogTitle] = useState("");
+  const [blogSummary, setBlogSummary] = useState("");
+  const [blogContent, setBlogContent] = useState("");
+  const [blogImage, setBlogImage] = useState("📰");
+  const [blogCategory, setBlogCategory] = useState("Bisnis");
+  const [blogAuthor, setBlogAuthor] = useState("Admin");
+
   const fetchUserData = async () => {
     try {
       const {
@@ -236,9 +250,19 @@ export default function DashboardPage() {
       setLoading(false);
     }
   };
-
   useEffect(() => {
     fetchUserData();
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("sponsorship_success") === "true") {
+        setShowSuccessAlert(true);
+        setSuccessMessage("Sponsorship Anda berhasil diajukan! Pembayaran berhasil diterima via Stripe.");
+      } else if (params.get("session_id")) {
+        setShowSuccessAlert(true);
+        setSuccessMessage("Pembayaran template website premium Anda berhasil! Status pesanan kini aktif.");
+      }
+    }
   }, [router, supabase]);
 
   const handleLogout = async () => {
@@ -270,6 +294,58 @@ export default function DashboardPage() {
     }
   };
 
+  const handleCreateBlogPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const { error } = await supabase
+        .from("blog_posts")
+        .insert({
+          id: blogId,
+          title: blogTitle,
+          summary: blogSummary,
+          content: blogContent,
+          image_url: blogImage,
+          category: blogCategory,
+          author: blogAuthor,
+          published_at: new Date().toISOString(),
+        });
+
+      if (error) throw error;
+      alert("Artikel blog berhasil dibuat!");
+      setBlogId("");
+      setBlogTitle("");
+      setBlogSummary("");
+      setBlogContent("");
+      setBlogImage("📰");
+      setBlogCategory("Bisnis");
+      setBlogAuthor("Admin");
+      setShowBlogForm(false);
+
+      const { data } = await supabase
+        .from("blog_posts")
+        .select("*")
+        .order("published_at", { ascending: false });
+      if (data) setAllPosts(data as BlogPost[]);
+    } catch (err: any) {
+      alert("Gagal membuat artikel: " + err.message);
+    }
+  };
+
+  const handleDeleteBlogPost = async (id: string) => {
+    if (!confirm("Apakah Anda yakin ingin menghapus artikel ini?")) return;
+    try {
+      const { error } = await supabase
+        .from("blog_posts")
+        .delete()
+        .eq("id", id);
+
+      if (error) throw error;
+      alert("Artikel blog berhasil dihapus!");
+      setAllPosts(allPosts.filter((post) => post.id !== id));
+    } catch (err: any) {
+      alert("Gagal menghapus artikel: " + err.message);
+    }
+  };
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
@@ -329,6 +405,18 @@ export default function DashboardPage() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {showSuccessAlert && (
+          <div className="mb-6 rounded-3xl bg-emerald-50 border border-emerald-200 p-6 dark:bg-emerald-950/40 dark:border-emerald-800 text-emerald-800 dark:text-emerald-400 shadow-sm flex justify-between items-center animate-fade-in">
+            <div className="flex items-center gap-3">
+              <svg className="h-6 w-6 text-emerald-600 dark:text-emerald-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12c0-5.523-4.477-10-10-10S2 6.477 2 12s4.477 10 10 10 10-4.477 10-10z" />
+              </svg>
+              <span className="text-sm font-semibold">{successMessage}</span>
+            </div>
+            <button onClick={() => setShowSuccessAlert(false)} className="text-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-300 font-bold text-lg leading-none cursor-pointer">×</button>
+          </div>
+        )}
+
         <div className="mb-8">
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Dashboard RemeFlow</h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -549,12 +637,126 @@ export default function DashboardPage() {
           {/* Admin: Blog Management View */}
           {activeTab === "blog" && user?.role === "admin" && (
             <div>
-              <div className="flex justify-between items-center mb-4">
-                <h2 className="text-xl font-bold">Semua Artikel Blog</h2>
-                <Link href="/blog" className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all">
-                  Lihat Halaman Blog
-                </Link>
+              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
+                <div>
+                  <h2 className="text-xl font-bold">Kelola Artikel Blog</h2>
+                  <p className="text-xs text-zinc-500">Tulis, publikasikan, atau hapus artikel untuk pelaku bisnis UMKM.</p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setShowBlogForm(!showBlogForm)}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all cursor-pointer"
+                  >
+                    {showBlogForm ? "Batal Tambah" : "Tulis Artikel Baru"}
+                  </button>
+                  <Link href="/blog" className="px-4 py-2 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl text-xs font-bold transition-all">
+                    Lihat Blog Utama
+                  </Link>
+                </div>
               </div>
+
+              {/* Form Tulis Artikel */}
+              {showBlogForm && (
+                <div className="mb-8 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-sm animate-fade-in">
+                  <h3 className="text-sm font-bold mb-4">Tulis Artikel Baru</h3>
+                  <form onSubmit={handleCreateBlogPost} className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Slug / ID Artikel</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="misal: tips-desain-website"
+                          value={blogId}
+                          onChange={(e) => setBlogId(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Kategori</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="misal: Bisnis, Pemasaran, Desain"
+                          value={blogCategory}
+                          onChange={(e) => setBlogCategory(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 mb-1">Judul Artikel</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Masukkan judul artikel..."
+                        value={blogTitle}
+                        onChange={(e) => setBlogTitle(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                      />
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Emoji / Icon Gambar</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="📰"
+                          value={blogImage}
+                          onChange={(e) => setBlogImage(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Nama Penulis</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Admin RemeFlow"
+                          value={blogAuthor}
+                          onChange={(e) => setBlogAuthor(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 mb-1">Ringkasan Pendek (Summary)</label>
+                      <textarea
+                        required
+                        rows={2}
+                        placeholder="Ringkasan singkat artikel..."
+                        value={blogSummary}
+                        onChange={(e) => setBlogSummary(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 mb-1">Konten Lengkap</label>
+                      <textarea
+                        required
+                        rows={6}
+                        placeholder="Tulis seluruh paragraf isi artikel di sini..."
+                        value={blogContent}
+                        onChange={(e) => setBlogContent(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all cursor-pointer"
+                    >
+                      Terbitkan Artikel
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* Daftar Artikel */}
               {allPosts.length === 0 ? (
                 <p className="text-zinc-500 text-sm py-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl">Belum ada artikel blog.</p>
               ) : (
@@ -566,7 +768,13 @@ export default function DashboardPage() {
                         <h3 className="text-lg font-bold mt-1 text-zinc-900 dark:text-white">{post.title}</h3>
                         <p className="text-xs text-zinc-400 mt-2">Penulis: {post.author} • {new Date(post.published_at).toLocaleDateString("id-ID")}</p>
                       </div>
-                      <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex justify-end">
+                      <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-center">
+                        <button
+                          onClick={() => handleDeleteBlogPost(post.id)}
+                          className="text-xs font-bold text-red-600 hover:text-red-500 hover:underline cursor-pointer"
+                        >
+                          Hapus Artikel
+                        </button>
                         <Link href={`/blog/${post.id}`} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
                           Pratinjau Artikel →
                         </Link>
