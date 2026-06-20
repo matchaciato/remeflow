@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/client";
-import { hashPasswordSha256 } from "@/utils/crypto";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -42,11 +41,10 @@ export function LoginForm({
     setError(null);
 
     try {
-      const hashedPassword = await hashPasswordSha256(password);
       const { data, error: authError } = await supabase.auth.signInWithPassword(
         {
           email,
-          password: hashedPassword,
+          password,
         },
       );
 
@@ -164,7 +162,7 @@ export function LoginForm({
                   {loading ? "Menghubungkan..." : "Masuk"}
                 </Button>
                 <FieldDescription className="text-center">
-                  Belum punya akun? <Link href="/register">Daftar Sekarang</Link>
+                  Belum punya akun? <Link href="/register">Buat akun baru</Link>
                 </FieldDescription>
               </Field>
             </FieldGroup>
