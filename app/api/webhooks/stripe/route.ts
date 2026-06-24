@@ -45,6 +45,13 @@ export async function POST(req: Request) {
         .from("sponsors")
         .update({ status: "active" })
         .eq("id", sponsorId);
+      
+      if (userId) {
+        await supabaseAdmin
+          .from("profiles")
+          .update({ role: "sponsor" })
+          .eq("id", userId);
+      }
     } else if (purchaseId) {
       // Update existing purchase to active
       await supabaseAdmin
