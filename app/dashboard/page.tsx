@@ -132,6 +132,12 @@ export default function DashboardPage() {
   const [blogCategory, setBlogCategory] = useState("Bisnis");
   const [blogAuthor, setBlogAuthor] = useState("Admin");
 
+  // Sponsor edit states
+  const [editingSponsor, setEditingSponsor] = useState<Sponsor | null>(null);
+  const [editCompanyName, setEditCompanyName] = useState("");
+  const [editWebsiteUrl, setEditWebsiteUrl] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+
   const fetchUserData = async () => {
     try {
       const {
@@ -225,8 +231,7 @@ export default function DashboardPage() {
             .from("purchases")
             .select("id, template_id, status, amount, created_at, templates(name, category)")
             .eq("user_id", supabaseUser.id);
-
-          if (dbPurchases && dbPurchases.length > 0) {
+            if (dbPurchases && dbPurchases.length > 0) {
             const mapped: PurchasedTemplate[] = (dbPurchases as unknown as DBPurchaseItem[]).map((p) => ({
               id: p.id,
               templateId: p.template_id,
@@ -234,7 +239,7 @@ export default function DashboardPage() {
               category: p.templates?.category || "Website",
               status: p.status as "active" | "pending" | "failed",
               date: new Date(p.created_at).toLocaleDateString("id-ID"),
-              downloadUrl: "#",
+              downloadUrl: `/api/download?templateId=${p.template_id}`,
             }));
             setMyTemplates(mapped);
           } else {
@@ -346,6 +351,44 @@ export default function DashboardPage() {
       alert("Gagal menghapus artikel: " + err.message);
     }
   };
+
+  const handleUpdateSponsor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSponsor) return;
+
+    try {
+      const { error } = await supabase
+        .from("sponsors")
+        .update({
+          company_name: editCompanyName,
+          website_url: editWebsiteUrl,
+          email: editEmail,
+        })
+        .eq("id", editingSponsor.id);
+
+      if (error) throw error;
+
+      alert("Identitas sponsor berhasil diperbarui!");
+      setEditingSponsor(null);
+
+      // Refresh list
+      const {
+        data: { user: supabaseUser },
+      } = await supabase.auth.getUser();
+
+      if (supabaseUser) {
+        const { data: dbMySpons } = await supabase
+          .from("sponsors")
+          .select("*")
+          .eq("user_id", supabaseUser.id)
+          .order("created_at", { ascending: false });
+        if (dbMySpons) setMySponsorships(dbMySpons as unknown as Sponsor[]);
+      }
+    } catch (err: any) {
+      alert("Gagal memperbarui data sponsor: " + err.message);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
@@ -838,7 +881,6 @@ export default function DashboardPage() {
               )}
             </div>
           )}
-
           {/* Sponsor: My Sponsorship */}
           {activeTab === "my-sponsorship" && user?.role === "sponsor" && (
             <div>
@@ -848,6 +890,65 @@ export default function DashboardPage() {
                   Tambah Sponsorship
                 </Link>
               </div>
+
+              {/* Form Edit Identitas Sponsor */}
+              {editingSponsor && (
+                <div className="mb-8 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-sm animate-fade-in">
+                  <h3 className="text-sm font-bold mb-4">Edit Identitas Brand/Sponsor ({editingSponsor.tier.toUpperCase()} Tier)</h3>
+                  <form onSubmit={handleUpdateSponsor} className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Nama Perusahaan / Brand</label>
+                        <input
+                          type="text"
+                          required
+                          value={editCompanyName}
+                          onChange={(e) => setEditCompanyName(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Alamat Email Kontak</label>
+                        <input
+                          type="email"
+                          required
+                          value={editEmail}
+                          onChange={(e) => setEditEmail(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 mb-1">Website URL</label>
+                      <input
+                        type="url"
+                        required
+                        value={editWebsiteUrl}
+                        onChange={(e) => setEditWebsiteUrl(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                      />
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all cursor-pointer"
+                      >
+                        Simpan Perubahan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingSponsor(null)}
+                        className="px-4 py-2 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
               {mySponsorships.length === 0 ? (
                 <div className="rounded-3xl border border-zinc-200 border-dashed p-12 text-center bg-white dark:bg-zinc-900 dark:border-zinc-800">
                   <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Belum Ada Sponsorship</h3>
@@ -882,11 +983,24 @@ export default function DashboardPage() {
                             <img src={sp.logo_url} alt="logo" className="h-8 w-auto object-contain bg-zinc-50 border p-1 rounded dark:bg-zinc-800" />
                           </div>
                         )}
-                        {sp.status !== "active" && sp.payment_intent_id && (
-                          <Link href={`/sponsors`} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow hover:bg-indigo-500 transition-all">
-                            Bayar Sponsorship
-                          </Link>
-                        )}
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => {
+                              setEditingSponsor(sp);
+                              setEditCompanyName(sp.company_name);
+                              setEditWebsiteUrl(sp.website_url);
+                              setEditEmail(sp.email);
+                            }}
+                            className="px-3 py-1.5 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl text-xs font-bold transition-all cursor-pointer animate-pulse"
+                          >
+                            Edit Identitas
+                          </button>
+                          {sp.status !== "active" && sp.payment_intent_id && (
+                            <Link href={`/sponsors`} className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold shadow hover:bg-indigo-500 transition-all">
+                              Bayar Sponsorship
+                            </Link>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
