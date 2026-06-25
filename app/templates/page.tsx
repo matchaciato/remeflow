@@ -24,7 +24,7 @@ const mockTemplates: Template[] = [
     category: "Kuliner",
     price: "Rp 499.000",
     description: "Landing page modern dengan galeri produk kopi lokal dan form kontak WhatsApp.",
-    image_url: "☕",
+    image_url: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&auto=format&fit=crop&q=60",
     features: ["Desain Responsif", "SEO Friendly", "Form Kontak WhatsApp", "Galeri Foto Menarik"],
     demo_url: "#",
   },
@@ -34,7 +34,7 @@ const mockTemplates: Template[] = [
     category: "Fashion",
     price: "Rp 2.999.000",
     description: "Toko online pakaian wanita premium dengan integrasi keranjang belanja dan Stripe.",
-    image_url: "👗",
+    image_url: "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=60",
     features: ["Integrasi Stripe", "Keranjang Belanja", "Supabase Database", "Admin Panel"],
     demo_url: "#",
   },
@@ -44,7 +44,7 @@ const mockTemplates: Template[] = [
     category: "Jasa",
     price: "Rp 1.499.000",
     description: "Website company profile profesional untuk penyedia layanan kebersihan rumah tangga.",
-    image_url: "🧹",
+    image_url: "https://images.unsplash.com/photo-1545173168-9f19472ef7f4?w=800&auto=format&fit=crop&q=60",
     features: ["5 Halaman Dinamis", "Daftar Harga Jasa", "Form Reservasi Online", "Testimoni Pelanggan"],
     demo_url: "#",
   },
@@ -74,7 +74,7 @@ export default function TemplatesPage() {
     fetchTemplates();
   }, []);
 
-  const categories = ["Semua", "Kuliner", "Fashion", "Jasa"];
+  const categories = ["Semua", "Kuliner", "Fashion", "Jasa", "Portofolio", "Teknologi", "Kesehatan", "Properti", "Pendidikan"];
 
   const filteredTemplates = templates.filter((tpl) => {
     const matchesSearch = tpl.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -141,8 +141,16 @@ export default function TemplatesPage() {
                 className="group relative flex flex-col justify-between overflow-hidden rounded-3xl bg-white border border-zinc-200 dark:bg-zinc-900 dark:border-zinc-800 shadow-md hover:shadow-xl transition-all duration-300"
               >
                 <div>
-                  <div className="flex h-48 items-center justify-center bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-zinc-850 dark:to-zinc-900 text-6xl group-hover:scale-105 transition-transform duration-300">
-                    {tpl.image_url}
+                  <div className="flex h-48 items-center justify-center bg-zinc-100 dark:bg-zinc-800 overflow-hidden group-hover:scale-105 transition-transform duration-300 w-full relative">
+                    {tpl.image_url && (tpl.image_url.startsWith("http") || tpl.image_url.startsWith("/")) ? (
+                      <img
+                        src={tpl.image_url}
+                        alt={tpl.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-6xl">{tpl.image_url || "💻"}</span>
+                    )}
                   </div>
                   <div className="p-6">
                     <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
@@ -154,7 +162,9 @@ export default function TemplatesPage() {
                     </p>
                     <div className="mt-4 flex items-baseline">
                       <span className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">
-                        {tpl.price}
+                        {typeof tpl.price === "number" || !isNaN(Number(tpl.price))
+                          ? `Rp ${Number(tpl.price).toLocaleString("id-ID")}`
+                          : tpl.price}
                       </span>
                     </div>
                   </div>

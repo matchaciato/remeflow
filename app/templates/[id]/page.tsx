@@ -25,7 +25,7 @@ const mockTemplates: Record<string, Template> = {
     category: "Kuliner",
     price: "Rp 499.000",
     description: "Landing page modern dengan galeri produk kopi lokal dan form kontak WhatsApp.",
-    image_url: "☕",
+    image_url: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&auto=format&fit=crop&q=60",
     features: [
       "Desain Responsif untuk Handphone & Tablet",
       "Optimasi SEO Google tingkat dasar",
@@ -42,7 +42,7 @@ const mockTemplates: Record<string, Template> = {
     category: "Fashion",
     price: "Rp 2.999.000",
     description: "Toko online pakaian wanita premium dengan integrasi keranjang belanja dan Stripe.",
-    image_url: "👗",
+    image_url: "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=60",
     features: [
       "Keranjang Belanja Dinamis",
       "Integrasi Payment Gateway Stripe",
@@ -59,7 +59,7 @@ const mockTemplates: Record<string, Template> = {
     category: "Jasa",
     price: "Rp 1.499.000",
     description: "Website company profile profesional untuk penyedia layanan kebersihan rumah tangga.",
-    image_url: "🧹",
+    image_url: "https://images.unsplash.com/photo-1545173168-9f19472ef7f4?w=800&auto=format&fit=crop&q=60",
     features: [
       "Hingga 5 Halaman Profil Perusahaan",
       "Daftar Detail Layanan & Harga Jasa",
@@ -169,8 +169,16 @@ export default function TemplateDetailPage() {
         <div className="grid gap-12 lg:grid-cols-2">
           {/* Left: Template Preview Image */}
           <div className="flex flex-col gap-6">
-            <div className="flex h-[32rem] items-center justify-center rounded-3xl bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-zinc-900 dark:to-zinc-800 text-[10rem] border border-zinc-200 dark:border-zinc-800 shadow-lg">
-              {template.image_url}
+            <div className="flex h-[32rem] items-center justify-center rounded-3xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-lg overflow-hidden relative">
+              {template.image_url && (template.image_url.startsWith("http") || template.image_url.startsWith("/")) ? (
+                <img
+                  src={template.image_url}
+                  alt={template.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-[10rem]">{template.image_url}</span>
+              )}
             </div>
           </div>
 
@@ -212,7 +220,9 @@ export default function TemplateDetailPage() {
               <div className="flex items-baseline justify-between mb-6">
                 <span className="text-sm text-zinc-500">Harga Satu Kali Pembelian</span>
                 <span className="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">
-                  {template.price}
+                  {typeof template.price === "number" || !isNaN(Number(template.price))
+                    ? `Rp ${Number(template.price).toLocaleString("id-ID")}`
+                    : template.price}
                 </span>
               </div>
 

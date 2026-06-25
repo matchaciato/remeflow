@@ -1505,7 +1505,17 @@ export default function DashboardPage() {
                     <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
                       {allTemplates.map((tpl) => (
                         <tr key={tpl.id} className="hover:bg-zinc-50/40 dark:hover:bg-zinc-800/30">
-                          <td className="px-6 py-4 text-2xl">{tpl.image_url || "💻"}</td>
+                           <td className="px-6 py-4">
+                            {tpl.image_url && (tpl.image_url.startsWith("http") || tpl.image_url.startsWith("/")) ? (
+                              <img
+                                src={tpl.image_url}
+                                alt={tpl.name}
+                                className="w-10 h-10 object-cover rounded-lg shadow-sm"
+                              />
+                            ) : (
+                              <span className="text-2xl">{tpl.image_url || "💻"}</span>
+                            )}
+                          </td>
                           <td className="px-6 py-4 font-mono text-xs">{tpl.id}</td>
                           <td className="px-6 py-4">
                             <div className="font-semibold text-zinc-900 dark:text-white">{tpl.name}</div>

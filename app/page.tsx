@@ -72,19 +72,19 @@ const portfolios = [
   {
     title: "Kopi Nusantara",
     category: "Landing Page Kuliner",
-    image: "☕",
+    image: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&auto=format&fit=crop&q=60",
     desc: "Landing page modern dengan galeri produk kopi lokal dan form pemesanan WhatsApp.",
   },
   {
     title: "Butik Cantik",
     category: "E-Commerce Fashion",
-    image: "👗",
+    image: "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=60",
     desc: "Toko online pakaian wanita premium dengan integrasi keranjang belanja dan Stripe.",
   },
   {
     title: "Jasa Bersih Rapi",
     category: "Company Profile Jasa",
-    image: "🧹",
+    image: "https://images.unsplash.com/photo-1545173168-9f19472ef7f4?w=800&auto=format&fit=crop&q=60",
     desc: "Website company profile profesional untuk penyedia layanan kebersihan rumah tangga.",
   },
 ];
@@ -307,8 +307,16 @@ export default function Home() {
                 key={idx}
                 className="group relative overflow-hidden rounded-2xl bg-white border border-zinc-200 dark:bg-zinc-900 dark:border-zinc-800 shadow-md hover:shadow-xl transition-all duration-300"
               >
-                <div className="flex h-48 items-center justify-center bg-gradient-to-br from-indigo-50 to-violet-50 dark:from-zinc-800 dark:to-zinc-900 text-6xl group-hover:scale-105 transition-transform duration-300">
-                  {portfolio.image}
+                <div className="flex h-48 items-center justify-center bg-zinc-100 dark:bg-zinc-800 overflow-hidden group-hover:scale-105 transition-transform duration-300 w-full relative">
+                  {portfolio.image && (portfolio.image.startsWith("http") || portfolio.image.startsWith("/")) ? (
+                    <img
+                      src={portfolio.image}
+                      alt={portfolio.title}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-6xl">{portfolio.image || "💻"}</span>
+                  )}
                 </div>
                 <div className="p-6">
                   <span className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
