@@ -11,11 +11,12 @@ interface Template {
   id: string;
   name: string;
   category: string;
-  price: string;
+  price: number | string;
   description: string;
   image_url: string;
   features: string[];
   demo_url: string;
+  file_url?: string;
 }
 
 const mockTemplates: Record<string, Template> = {
@@ -34,7 +35,7 @@ const mockTemplates: Record<string, Template> = {
       "Hosting Gratis di Vercel & Supabase",
       "Domain gratis (.my.id / .biz.id)",
     ],
-    demo_url: "#",
+    demo_url: "/demo/kopi-nusantara",
   },
   "butik-cantik": {
     id: "butik-cantik",
@@ -51,7 +52,7 @@ const mockTemplates: Record<string, Template> = {
       "Admin Panel Sederhana untuk Tambah/Ubah Produk",
       "Domain gratis (.com / .co.id)",
     ],
-    demo_url: "#",
+    demo_url: "/demo/butik-cantik",
   },
   "bersih-rapi": {
     id: "bersih-rapi",
@@ -68,7 +69,58 @@ const mockTemplates: Record<string, Template> = {
       "Setup Google Analytics & SEO Utama",
       "Domain gratis (.com / .co.id)",
     ],
-    demo_url: "#",
+    demo_url: "/demo/bersih-rapi",
+  },
+  "personal-web": {
+    id: "personal-web",
+    name: "Personal Portfolio - Web Basic",
+    category: "Portofolio",
+    price: "0",
+    description: "Template website pribadi minimalis untuk menampilkan resume, riwayat edukasi, galeri portofolio karya, dan kontak media sosial.",
+    image_url: "https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?w=800&auto=format&fit=crop&q=60",
+    features: [
+      "Desain Single Page",
+      "Responsif HP/Tablet",
+      "Galeri Portofolio Ringkas",
+      "Form Kontak Sosial Media",
+      "Setup HTML & CSS Modern",
+      "Hosting Gratis Selamanya"
+    ],
+    demo_url: "/demo/personal-web",
+  },
+  "warung-sederhana": {
+    id: "warung-sederhana",
+    name: "Warung Sederhana - Landing Page Kuliner",
+    category: "Kuliner",
+    price: "0",
+    description: "Website landing page sederhana untuk UMKM kuliner seperti warung makan, kedai kopi kecil, atau kedai jus.",
+    image_url: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&auto=format&fit=crop&q=60",
+    features: [
+      "Menu Makanan & Minuman",
+      "Informasi Alamat & Peta",
+      "Jam Operasional Kedai",
+      "Tombol WhatsApp Order",
+      "Template SEO Teroptimasi",
+      "Loading Sangat Cepat"
+    ],
+    demo_url: "/demo/warung-sederhana",
+  },
+  "jasa-laundry": {
+    id: "jasa-laundry",
+    name: "Jasa Laundry - Landing Page Basic",
+    category: "Jasa",
+    price: "0",
+    description: "Template landing page fungsional untuk penyedia layanan laundry kiloan dengan penawaran paket harga dan kontak pemesanan cepat.",
+    image_url: "https://images.unsplash.com/photo-1545173168-9f19472ef7f4?w=800&auto=format&fit=crop&q=60",
+    features: [
+      "Daftar Paket & Harga Laundry",
+      "Form Order Antar Jemput",
+      "Informasi Alur Cuci",
+      "Testimoni Pelanggan",
+      "Desain Elegan Dan Clean",
+      "Mudah Diedit & Diubah"
+    ],
+    demo_url: "/demo/jasa-laundry",
   },
 };
 
@@ -105,6 +157,11 @@ export default function TemplateDetailPage() {
   }, [id, supabase]);
 
   const handleCheckout = async () => {
+    if (template?.price === 0 || template?.price === "0" || template?.price === "Gratis") {
+      alert("Unduhan dimulai! File template Web Basic Anda sedang diunduh...");
+      window.open(template.demo_url || "https://example.com/mock-template.zip", "_blank");
+      return;
+    }
     setCheckoutLoading(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -221,7 +278,9 @@ export default function TemplateDetailPage() {
                 <span className="text-sm text-zinc-500">Harga Satu Kali Pembelian</span>
                 <span className="text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">
                   {typeof template.price === "number" || !isNaN(Number(template.price))
-                    ? `Rp ${Number(template.price).toLocaleString("id-ID")}`
+                    ? Number(template.price) === 0
+                      ? "Gratis"
+                      : `Rp ${Number(template.price).toLocaleString("id-ID")}`
                     : template.price}
                 </span>
               </div>
@@ -232,7 +291,11 @@ export default function TemplateDetailPage() {
                   disabled={checkoutLoading}
                   className="w-full py-3.5 px-4 rounded-xl text-center text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-500 shadow-md transition-all disabled:opacity-55"
                 >
-                  {checkoutLoading ? "Memproses..." : "Beli Sekarang"}
+                  {checkoutLoading
+                    ? "Memproses..."
+                    : (template.price === 0 || template.price === "0" || template.price === "Gratis")
+                    ? "Unduh Gratis"
+                    : "Beli Sekarang"}
                 </button>
                 <a
                   href={template.demo_url}

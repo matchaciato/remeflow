@@ -10,11 +10,12 @@ interface Template {
   id: string;
   name: string;
   category: string;
-  price: string;
+  price: number | string;
   description: string;
   image_url: string;
   features: string[];
   demo_url: string;
+  file_url?: string;
 }
 
 const mockTemplates: Template[] = [
@@ -26,7 +27,7 @@ const mockTemplates: Template[] = [
     description: "Landing page modern dengan galeri produk kopi lokal dan form kontak WhatsApp.",
     image_url: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=800&auto=format&fit=crop&q=60",
     features: ["Desain Responsif", "SEO Friendly", "Form Kontak WhatsApp", "Galeri Foto Menarik"],
-    demo_url: "#",
+    demo_url: "/demo/kopi-nusantara",
   },
   {
     id: "butik-cantik",
@@ -36,7 +37,7 @@ const mockTemplates: Template[] = [
     description: "Toko online pakaian wanita premium dengan integrasi keranjang belanja dan Stripe.",
     image_url: "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=60",
     features: ["Integrasi Stripe", "Keranjang Belanja", "Supabase Database", "Admin Panel"],
-    demo_url: "#",
+    demo_url: "/demo/butik-cantik",
   },
   {
     id: "bersih-rapi",
@@ -46,7 +47,37 @@ const mockTemplates: Template[] = [
     description: "Website company profile profesional untuk penyedia layanan kebersihan rumah tangga.",
     image_url: "https://images.unsplash.com/photo-1545173168-9f19472ef7f4?w=800&auto=format&fit=crop&q=60",
     features: ["5 Halaman Dinamis", "Daftar Harga Jasa", "Form Reservasi Online", "Testimoni Pelanggan"],
-    demo_url: "#",
+    demo_url: "/demo/bersih-rapi",
+  },
+  {
+    id: "personal-web",
+    name: "Personal Portfolio - Web Basic",
+    category: "Portofolio",
+    price: "0",
+    description: "Template website pribadi minimalis untuk menampilkan resume, riwayat edukasi, galeri portofolio karya, dan kontak media sosial.",
+    image_url: "https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?w=800&auto=format&fit=crop&q=60",
+    features: ["Desain Single Page", "Responsif HP/Tablet", "Galeri Portofolio Ringkas", "Form Kontak Sosial Media"],
+    demo_url: "/demo/personal-web",
+  },
+  {
+    id: "warung-sederhana",
+    name: "Warung Sederhana - Landing Page Kuliner",
+    category: "Kuliner",
+    price: "0",
+    description: "Website landing page sederhana untuk UMKM kuliner seperti warung makan, kedai kopi kecil, atau kedai jus.",
+    image_url: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?w=800&auto=format&fit=crop&q=60",
+    features: ["Menu Makanan & Minuman", "Informasi Alamat & Peta", "Jam Operasional Kedai", "Tombol WhatsApp Order"],
+    demo_url: "/demo/warung-sederhana",
+  },
+  {
+    id: "jasa-laundry",
+    name: "Jasa Laundry - Landing Page Basic",
+    category: "Jasa",
+    price: "0",
+    description: "Template landing page fungsional untuk penyedia layanan laundry kiloan dengan penawaran paket harga dan kontak pemesanan cepat.",
+    image_url: "https://images.unsplash.com/photo-1545173168-9f19472ef7f4?w=800&auto=format&fit=crop&q=60",
+    features: ["Daftar Paket & Harga Laundry", "Form Order Antar Jemput", "Informasi Alur Cuci", "Testimoni Pelanggan"],
+    demo_url: "/demo/jasa-laundry",
   },
 ];
 
@@ -163,7 +194,9 @@ export default function TemplatesPage() {
                     <div className="mt-4 flex items-baseline">
                       <span className="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">
                         {typeof tpl.price === "number" || !isNaN(Number(tpl.price))
-                          ? `Rp ${Number(tpl.price).toLocaleString("id-ID")}`
+                          ? Number(tpl.price) === 0
+                            ? "Gratis"
+                            : `Rp ${Number(tpl.price).toLocaleString("id-ID")}`
                           : tpl.price}
                       </span>
                     </div>
