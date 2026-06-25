@@ -67,6 +67,18 @@ interface BlogPost {
   published_at: string;
 }
 
+interface TemplateItem {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  description: string | null;
+  image_url: string | null;
+  features: string[];
+  demo_url: string;
+  created_at: string;
+}
+
 interface DBPurchaseItem {
   id: string;
   template_id: string;
@@ -117,6 +129,7 @@ export default function DashboardPage() {
   const [allSponsors, setAllSponsors] = useState<Sponsor[]>([]);
   const [allPosts, setAllPosts] = useState<BlogPost[]>([]);
   const [allUsers, setAllUsers] = useState<AdminUser[]>([]);
+  const [allTemplates, setAllTemplates] = useState<TemplateItem[]>([]);
 
   // Success alert states
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
@@ -124,6 +137,7 @@ export default function DashboardPage() {
 
   // Admin blog form states
   const [showBlogForm, setShowBlogForm] = useState(false);
+  const [editingPost, setEditingPost] = useState<BlogPost | null>(null);
   const [blogId, setBlogId] = useState("");
   const [blogTitle, setBlogTitle] = useState("");
   const [blogSummary, setBlogSummary] = useState("");
@@ -131,6 +145,18 @@ export default function DashboardPage() {
   const [blogImage, setBlogImage] = useState("📰");
   const [blogCategory, setBlogCategory] = useState("Bisnis");
   const [blogAuthor, setBlogAuthor] = useState("Admin");
+
+  // Admin template form states
+  const [showTemplateForm, setShowTemplateForm] = useState(false);
+  const [editingTemplate, setEditingTemplate] = useState<TemplateItem | null>(null);
+  const [tId, setTId] = useState("");
+  const [tName, setTName] = useState("");
+  const [tCategory, setTCategory] = useState("Kuliner");
+  const [tPrice, setTPrice] = useState(0);
+  const [tDescription, setTDescription] = useState("");
+  const [tImageUrl, setTImageUrl] = useState("☕");
+  const [tFeatures, setTFeatures] = useState("");
+  const [tDemoUrl, setTDemoUrl] = useState("#");
 
   // Sponsor edit states
   const [editingSponsor, setEditingSponsor] = useState<Sponsor | null>(null);
@@ -157,7 +183,15 @@ export default function DashboardPage() {
         .eq("id", supabaseUser.id)
         .single();
 
-      const userRole = (profileData?.role as "admin" | "sponsor" | "user") || "user";
+      let userRole = (profileData?.role as "admin" | "sponsor" | "user") || "user";
+      
+      // Fallback developer fail-safe
+      if (supabaseUser.email === "admin@remeflow.com") {
+        userRole = "admin";
+      } else if (supabaseUser.email === "sponsor@remeflow.com") {
+        userRole = "sponsor";
+      }
+
       const fullName = profileData?.full_name || supabaseUser.user_metadata?.full_name || supabaseUser.email?.split("@")[0] || "User";
 
       setUser({
@@ -210,6 +244,14 @@ export default function DashboardPage() {
             .order("updated_at", { ascending: false });
           if (dbAllUsers) setAllUsers(dbAllUsers as unknown as AdminUser[]);
         } catch (e) {}
+
+        try {
+          const { data: dbAllTemplates } = await supabase
+            .from("templates")
+            .select("*")
+            .order("created_at", { ascending: false });
+          if (dbAllTemplates) setAllTemplates(dbAllTemplates as TemplateItem[]);
+        } catch (e) {}
       }
 
       // 2. Fetch Sponsor Data
@@ -231,7 +273,7 @@ export default function DashboardPage() {
             .from("purchases")
             .select("id, template_id, status, amount, created_at, templates(name, category)")
             .eq("user_id", supabaseUser.id);
-            if (dbPurchases && dbPurchases.length > 0) {
+          if (dbPurchases && dbPurchases.length > 0) {
             const mapped: PurchasedTemplate[] = (dbPurchases as unknown as DBPurchaseItem[]).map((p) => ({
               id: p.id,
               templateId: p.template_id,
@@ -255,6 +297,7 @@ export default function DashboardPage() {
       setLoading(false);
     }
   };
+
   useEffect(() => {
     fetchUserData();
 
@@ -299,24 +342,46 @@ export default function DashboardPage() {
     }
   };
 
-  const handleCreateBlogPost = async (e: React.FormEvent) => {
+  // Blog creation & modification
+  const handleCreateOrUpdateBlogPost = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const { error } = await supabase
-        .from("blog_posts")
-        .insert({
-          id: blogId,
-          title: blogTitle,
-          summary: blogSummary,
-          content: blogContent,
-          image_url: blogImage,
-          category: blogCategory,
-          author: blogAuthor,
-          published_at: new Date().toISOString(),
-        });
+      if (editingPost) {
+        // Update article
+        const { error } = await supabase
+          .from("blog_posts")
+          .update({
+            title: blogTitle,
+            summary: blogSummary,
+            content: blogContent,
+            image_url: blogImage,
+            category: blogCategory,
+            author: blogAuthor,
+          })
+          .eq("id", editingPost.id);
 
-      if (error) throw error;
-      alert("Artikel blog berhasil dibuat!");
+        if (error) throw error;
+        alert("Artikel blog berhasil diperbarui!");
+      } else {
+        // Create article
+        const { error } = await supabase
+          .from("blog_posts")
+          .insert({
+            id: blogId,
+            title: blogTitle,
+            summary: blogSummary,
+            content: blogContent,
+            image_url: blogImage,
+            category: blogCategory,
+            author: blogAuthor,
+            published_at: new Date().toISOString(),
+          });
+
+        if (error) throw error;
+        alert("Artikel blog berhasil dibuat!");
+      }
+
+      // Reset states
       setBlogId("");
       setBlogTitle("");
       setBlogSummary("");
@@ -325,15 +390,29 @@ export default function DashboardPage() {
       setBlogCategory("Bisnis");
       setBlogAuthor("Admin");
       setShowBlogForm(false);
+      setEditingPost(null);
 
+      // Refresh list
       const { data } = await supabase
         .from("blog_posts")
         .select("*")
         .order("published_at", { ascending: false });
       if (data) setAllPosts(data as BlogPost[]);
     } catch (err: any) {
-      alert("Gagal membuat artikel: " + err.message);
+      alert("Gagal menyimpan artikel: " + err.message);
     }
+  };
+
+  const handleEditBlogPostClick = (post: BlogPost) => {
+    setEditingPost(post);
+    setBlogId(post.id);
+    setBlogTitle(post.title);
+    setBlogSummary(post.summary);
+    setBlogContent(post.content);
+    setBlogImage(post.image_url || "📰");
+    setBlogCategory(post.category);
+    setBlogAuthor(post.author);
+    setShowBlogForm(true);
   };
 
   const handleDeleteBlogPost = async (id: string) => {
@@ -352,6 +431,165 @@ export default function DashboardPage() {
     }
   };
 
+  // Templates (Products) CRUD
+  const handleCreateOrUpdateTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const featuresArray = tFeatures.split(",").map(f => f.trim()).filter(f => f.length > 0);
+    const templateData = {
+      name: tName,
+      category: tCategory,
+      price: Number(tPrice),
+      description: tDescription,
+      image_url: tImageUrl,
+      features: featuresArray,
+      demo_url: tDemoUrl,
+    };
+
+    try {
+      if (editingTemplate) {
+        // Update template
+        const { error } = await supabase
+          .from("templates")
+          .update(templateData)
+          .eq("id", editingTemplate.id);
+        if (error) throw error;
+        alert("Template berhasil diperbarui!");
+      } else {
+        // Insert new template
+        const { error } = await supabase
+          .from("templates")
+          .insert({
+            id: tId,
+            ...templateData
+          });
+        if (error) throw error;
+        alert("Template berhasil dibuat!");
+      }
+
+      // Reset states
+      setTId("");
+      setTName("");
+      setTCategory("Kuliner");
+      setTPrice(0);
+      setTDescription("");
+      setTImageUrl("☕");
+      setTFeatures("");
+      setTDemoUrl("#");
+      setShowTemplateForm(false);
+      setEditingTemplate(null);
+
+      // Refresh list
+      const { data } = await supabase
+        .from("templates")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (data) setAllTemplates(data as TemplateItem[]);
+    } catch (err: any) {
+      alert("Gagal menyimpan template: " + err.message);
+    }
+  };
+
+  const handleEditTemplateClick = (template: TemplateItem) => {
+    setEditingTemplate(template);
+    setTId(template.id);
+    setTName(template.name);
+    setTCategory(template.category);
+    setTPrice(template.price);
+    setTDescription(template.description || "");
+    setTImageUrl(template.image_url || "☕");
+    setTFeatures(template.features ? template.features.join(", ") : "");
+    setTDemoUrl(template.demo_url || "#");
+    setShowTemplateForm(true);
+  };
+
+  const handleDeleteTemplate = async (id: string) => {
+    if (!confirm("Apakah Anda yakin ingin menghapus template ini?")) return;
+    try {
+      const { error } = await supabase
+        .from("templates")
+        .delete()
+        .eq("id", id);
+      if (error) throw error;
+      alert("Template berhasil dihapus!");
+      setAllTemplates(allTemplates.filter((t) => t.id !== id));
+    } catch (err: any) {
+      alert("Gagal menghapus template: " + err.message);
+    }
+  };
+
+  // Purchases CRUD (Update Status & Delete)
+  const handleUpdatePurchaseStatus = async (purchaseId: string, newStatus: string) => {
+    try {
+      const { error } = await supabase
+        .from("purchases")
+        .update({ status: newStatus })
+        .eq("id", purchaseId);
+      if (error) throw error;
+      alert("Status pembelian berhasil diperbarui!");
+      
+      // Refresh list
+      const { data } = await supabase
+        .from("purchases")
+        .select("id, template_id, status, amount, created_at, profiles(full_name), templates(name)")
+        .order("created_at", { ascending: false });
+      if (data) setAllPurchases(data as unknown as AdminPurchase[]);
+    } catch (err: any) {
+      alert("Gagal memperbarui status pembelian: " + err.message);
+    }
+  };
+
+  const handleDeletePurchase = async (purchaseId: string) => {
+    if (!confirm("Apakah Anda yakin ingin menghapus transaksi pembelian ini?")) return;
+    try {
+      const { error } = await supabase
+        .from("purchases")
+        .delete()
+        .eq("id", purchaseId);
+      if (error) throw error;
+      alert("Transaksi pembelian berhasil dihapus!");
+      setAllPurchases(allPurchases.filter((p) => p.id !== purchaseId));
+    } catch (err: any) {
+      alert("Gagal menghapus transaksi: " + err.message);
+    }
+  };
+
+  // Sponsors CRUD (Update Status & Delete)
+  const handleUpdateSponsorStatus = async (sponsorId: string, newStatus: string) => {
+    try {
+      const { error } = await supabase
+        .from("sponsors")
+        .update({ status: newStatus })
+        .eq("id", sponsorId);
+      if (error) throw error;
+      alert("Status sponsorship berhasil diperbarui!");
+      
+      // Refresh list
+      const { data } = await supabase
+        .from("sponsors")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (data) setAllSponsors(data as unknown as Sponsor[]);
+    } catch (err: any) {
+      alert("Gagal memperbarui status sponsorship: " + err.message);
+    }
+  };
+
+  const handleDeleteSponsorStatus = async (sponsorId: string) => {
+    if (!confirm("Apakah Anda yakin ingin menghapus sponsorship ini?")) return;
+    try {
+      const { error } = await supabase
+        .from("sponsors")
+        .delete()
+        .eq("id", sponsorId);
+      if (error) throw error;
+      alert("Sponsorship berhasil dihapus!");
+      setAllSponsors(allSponsors.filter((s) => s.id !== sponsorId));
+    } catch (err: any) {
+      alert("Gagal menghapus sponsorship: " + err.message);
+    }
+  };
+
+  // Sponsor updates own profile
   const handleUpdateSponsor = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingSponsor) return;
@@ -505,6 +743,16 @@ export default function DashboardPage() {
                 Pembelian Klien
               </button>
               <button
+                onClick={() => setActiveTab("templates")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "templates"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
+              >
+                Kelola Template
+              </button>
+              <button
                 onClick={() => setActiveTab("sponsors")}
                 className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
                   activeTab === "sponsors"
@@ -594,6 +842,7 @@ export default function DashboardPage() {
                         <th className="px-6 py-4">Status</th>
                         <th className="px-6 py-4">Harga</th>
                         <th className="px-6 py-4">Tanggal</th>
+                        <th className="px-6 py-4">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -602,16 +851,245 @@ export default function DashboardPage() {
                           <td className="px-6 py-4 font-semibold text-zinc-900 dark:text-white">{p.profiles?.full_name || "Tanpa Nama"}</td>
                           <td className="px-6 py-4">{p.templates?.name || p.template_id}</td>
                           <td className="px-6 py-4">
-                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
-                              p.status === "active"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
-                                : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
-                            }`}>
-                              {p.status === "active" ? "Aktif" : "Tertunda"}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={p.status}
+                                onChange={(e) => handleUpdatePurchaseStatus(p.id, e.target.value)}
+                                className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-xs focus:outline-none dark:bg-zinc-800 dark:text-white"
+                              >
+                                <option value="pending">Pending</option>
+                                <option value="active">Active</option>
+                                <option value="failed">Failed</option>
+                              </select>
+                              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                                p.status === "active"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
+                                  : p.status === "failed"
+                                  ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400 dark:border-red-800"
+                                  : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
+                              }`}>
+                                {p.status === "active" ? "Aktif" : p.status === "failed" ? "Gagal" : "Tertunda"}
+                              </span>
+                            </div>
                           </td>
                           <td className="px-6 py-4 font-medium text-indigo-600 dark:text-indigo-400">Rp {Number(p.amount).toLocaleString("id-ID")}</td>
                           <td className="px-6 py-4 text-xs text-zinc-500">{new Date(p.created_at).toLocaleDateString("id-ID")}</td>
+                          <td className="px-6 py-4">
+                            <button
+                              onClick={() => handleDeletePurchase(p.id)}
+                              className="px-2.5 py-1.5 border border-red-200 dark:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                            >
+                              Hapus
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Admin: Templates CRUD View */}
+          {activeTab === "templates" && user?.role === "admin" && (
+            <div>
+              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
+                <div>
+                  <h2 className="text-xl font-bold">Kelola Template Website</h2>
+                  <p className="text-xs text-zinc-500">Tambah, ubah, atau hapus produk template digital agensi Anda.</p>
+                </div>
+                <button
+                  onClick={() => {
+                    setEditingTemplate(null);
+                    setTId("");
+                    setTName("");
+                    setTCategory("Kuliner");
+                    setTPrice(0);
+                    setTDescription("");
+                    setTImageUrl("☕");
+                    setTFeatures("");
+                    setTDemoUrl("#");
+                    setShowTemplateForm(!showTemplateForm);
+                  }}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all cursor-pointer"
+                >
+                  {showTemplateForm ? "Batal Tambah" : "Tambah Template Baru"}
+                </button>
+              </div>
+
+              {/* Form Tambah/Ubah Template */}
+              {showTemplateForm && (
+                <div className="mb-8 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-sm animate-fade-in">
+                  <h3 className="text-sm font-bold mb-4">{editingTemplate ? "Ubah Template" : "Tambah Template Baru"}</h3>
+                  <form onSubmit={handleCreateOrUpdateTemplate} className="space-y-4">
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">ID / Slug Template</label>
+                        <input
+                          type="text"
+                          required
+                          disabled={!!editingTemplate}
+                          placeholder="misal: kopi-nusantara"
+                          value={tId}
+                          onChange={(e) => setTId(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white disabled:opacity-50"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Nama Template</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="misal: Kopi Nusantara - Landing Page"
+                          value={tName}
+                          onChange={(e) => setTName(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Kategori</label>
+                        <select
+                          value={tCategory}
+                          onChange={(e) => setTCategory(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        >
+                          <option value="Kuliner">Kuliner</option>
+                          <option value="Fashion">Fashion</option>
+                          <option value="Jasa">Jasa</option>
+                          <option value="Teknologi">Teknologi</option>
+                          <option value="Kesehatan">Kesehatan</option>
+                          <option value="Pendidikan">Pendidikan</option>
+                          <option value="Lainnya">Lainnya</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Harga (IDR)</label>
+                        <input
+                          type="number"
+                          required
+                          min={0}
+                          value={tPrice}
+                          onChange={(e) => setTPrice(Number(e.target.value))}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Emoji / Icon Gambar</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="☕ atau 👗 atau 💻"
+                          value={tImageUrl}
+                          onChange={(e) => setTImageUrl(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Demo URL</label>
+                        <input
+                          type="text"
+                          required
+                          value={tDemoUrl}
+                          onChange={(e) => setTDemoUrl(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Fitur Utama (Pisahkan dengan koma)</label>
+                        <input
+                          type="text"
+                          placeholder="Desain Responsif, SEO Friendly, Form WhatsApp"
+                          value={tFeatures}
+                          onChange={(e) => setTFeatures(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-zinc-500 mb-1">Deskripsi Produk</label>
+                      <textarea
+                        required
+                        rows={3}
+                        placeholder="Masukkan deskripsi produk digital..."
+                        value={tDescription}
+                        onChange={(e) => setTDescription(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                      />
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all cursor-pointer"
+                      >
+                        {editingTemplate ? "Simpan Perubahan" : "Buat Template"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowTemplateForm(false);
+                          setEditingTemplate(null);
+                        }}
+                        className="px-4 py-2 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl text-xs font-bold transition-all cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* Daftar Template */}
+              {allTemplates.length === 0 ? (
+                <p className="text-zinc-500 text-sm py-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl">Belum ada template terdaftar.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 text-xs font-bold text-zinc-500 uppercase">
+                        <th className="px-6 py-4">Gambar</th>
+                        <th className="px-6 py-4">ID / Slug</th>
+                        <th className="px-6 py-4">Nama Template</th>
+                        <th className="px-6 py-4">Kategori</th>
+                        <th className="px-6 py-4">Harga</th>
+                        <th className="px-6 py-4">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+                      {allTemplates.map((tpl) => (
+                        <tr key={tpl.id} className="hover:bg-zinc-50/40 dark:hover:bg-zinc-800/30">
+                          <td className="px-6 py-4 text-2xl">{tpl.image_url || "💻"}</td>
+                          <td className="px-6 py-4 font-mono text-xs">{tpl.id}</td>
+                          <td className="px-6 py-4">
+                            <div className="font-semibold text-zinc-900 dark:text-white">{tpl.name}</div>
+                            <div className="text-xs text-zinc-400 line-clamp-1 max-w-xs">{tpl.description}</div>
+                          </td>
+                          <td className="px-6 py-4">{tpl.category}</td>
+                          <td className="px-6 py-4 font-medium text-emerald-600 dark:text-emerald-400">Rp {Number(tpl.price).toLocaleString("id-ID")}</td>
+                          <td className="px-6 py-4">
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => handleEditTemplateClick(tpl)}
+                                className="px-2.5 py-1.5 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-350 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => handleDeleteTemplate(tpl.id)}
+                                className="px-2.5 py-1.5 border border-red-200 dark:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                              >
+                                Hapus
+                              </button>
+                            </div>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -638,6 +1116,7 @@ export default function DashboardPage() {
                         <th className="px-6 py-4">Nilai</th>
                         <th className="px-6 py-4">Status</th>
                         <th className="px-6 py-4">Logo</th>
+                        <th className="px-6 py-4">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
@@ -655,18 +1134,39 @@ export default function DashboardPage() {
                           <td className="px-6 py-4 capitalize font-semibold">{sp.tier}</td>
                           <td className="px-6 py-4 font-medium text-emerald-600 dark:text-emerald-400">Rp {Number(sp.amount).toLocaleString("id-ID")}</td>
                           <td className="px-6 py-4">
-                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
-                              sp.status === "active"
-                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
-                                : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
-                            }`}>
-                              {sp.status === "active" ? "Aktif" : "Tertunda"}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={sp.status}
+                                onChange={(e) => handleUpdateSponsorStatus(sp.id, e.target.value)}
+                                className="rounded-xl border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-xs focus:outline-none dark:bg-zinc-800 dark:text-white"
+                              >
+                                <option value="pending">Pending</option>
+                                <option value="active">Active</option>
+                                <option value="failed">Failed</option>
+                              </select>
+                              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                                sp.status === "active"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800"
+                                  : sp.status === "failed"
+                                  ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400 dark:border-red-800"
+                                  : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800"
+                              }`}>
+                                {sp.status === "active" ? "Aktif" : sp.status === "failed" ? "Gagal" : "Tertunda"}
+                              </span>
+                            </div>
                           </td>
                           <td className="px-6 py-4">
                             {sp.logo_url && (
                               <img src={sp.logo_url} alt="logo" className="h-8 w-auto object-contain bg-zinc-100 p-1 rounded border dark:bg-zinc-800 dark:border-zinc-700" />
                             )}
+                          </td>
+                          <td className="px-6 py-4">
+                            <button
+                              onClick={() => handleDeleteSponsorStatus(sp.id)}
+                              className="px-2.5 py-1.5 border border-red-200 dark:border-red-900 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 dark:text-red-400 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                            >
+                              Hapus
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -687,7 +1187,17 @@ export default function DashboardPage() {
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setShowBlogForm(!showBlogForm)}
+                    onClick={() => {
+                      setEditingPost(null);
+                      setBlogId("");
+                      setBlogTitle("");
+                      setBlogSummary("");
+                      setBlogContent("");
+                      setBlogImage("📰");
+                      setBlogCategory("Bisnis");
+                      setBlogAuthor("Admin");
+                      setShowBlogForm(!showBlogForm);
+                    }}
                     className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all cursor-pointer"
                   >
                     {showBlogForm ? "Batal Tambah" : "Tulis Artikel Baru"}
@@ -701,18 +1211,19 @@ export default function DashboardPage() {
               {/* Form Tulis Artikel */}
               {showBlogForm && (
                 <div className="mb-8 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 shadow-sm animate-fade-in">
-                  <h3 className="text-sm font-bold mb-4">Tulis Artikel Baru</h3>
-                  <form onSubmit={handleCreateBlogPost} className="space-y-4">
+                  <h3 className="text-sm font-bold mb-4">{editingPost ? "Edit Artikel" : "Tulis Artikel Baru"}</h3>
+                  <form onSubmit={handleCreateOrUpdateBlogPost} className="space-y-4">
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
                         <label className="block text-xs font-semibold text-zinc-500 mb-1">Slug / ID Artikel</label>
                         <input
                           type="text"
                           required
+                          disabled={!!editingPost}
                           placeholder="misal: tips-desain-website"
                           value={blogId}
                           onChange={(e) => setBlogId(e.target.value)}
-                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white disabled:opacity-50"
                         />
                       </div>
                       <div>
@@ -793,7 +1304,7 @@ export default function DashboardPage() {
                       type="submit"
                       className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow transition-all cursor-pointer"
                     >
-                      Terbitkan Artikel
+                      {editingPost ? "Simpan Perubahan" : "Terbitkan Artikel"}
                     </button>
                   </form>
                 </div>
@@ -812,12 +1323,20 @@ export default function DashboardPage() {
                         <p className="text-xs text-zinc-400 mt-2">Penulis: {post.author} • {new Date(post.published_at).toLocaleDateString("id-ID")}</p>
                       </div>
                       <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-center">
-                        <button
-                          onClick={() => handleDeleteBlogPost(post.id)}
-                          className="text-xs font-bold text-red-600 hover:text-red-500 hover:underline cursor-pointer"
-                        >
-                          Hapus Artikel
-                        </button>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleEditBlogPostClick(post)}
+                            className="text-xs font-bold text-indigo-600 hover:text-indigo-500 hover:underline cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => handleDeleteBlogPost(post.id)}
+                            className="text-xs font-bold text-red-600 hover:text-red-500 hover:underline cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        </div>
                         <Link href={`/blog/${post.id}`} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
                           Pratinjau Artikel →
                         </Link>
@@ -881,6 +1400,7 @@ export default function DashboardPage() {
               )}
             </div>
           )}
+
           {/* Sponsor: My Sponsorship */}
           {activeTab === "my-sponsorship" && user?.role === "sponsor" && (
             <div>

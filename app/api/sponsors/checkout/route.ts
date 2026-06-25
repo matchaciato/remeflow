@@ -66,7 +66,7 @@ export async function POST(req: Request) {
               name: tierInfo.name,
               description: `Sponsorship RemeFlow Tier ${tierInfo.name} untuk UMKM`,
             },
-            unit_amount: tierInfo.price,
+            unit_amount: tierInfo.price * 100,
           },
           quantity: 1,
         },

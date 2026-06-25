@@ -60,38 +60,49 @@ ALTER TABLE public.purchases ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sponsors ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.blog_posts ENABLE ROW LEVEL SECURITY;
 
--- 3. RLS Policies
+-- 3. Helper Functions & RLS Policies
+-- Helper function to check if a user is an admin without triggering RLS recursion
+CREATE OR REPLACE FUNCTION public.is_admin(user_id UUID)
+RETURNS BOOLEAN AS $$
+BEGIN
+  RETURN EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE id = user_id AND role = 'admin'
+  );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 -- Profiles Policies
 CREATE POLICY "Users can view own profile" ON public.profiles FOR SELECT USING (auth.uid() = id);
 CREATE POLICY "Users can update own profile" ON public.profiles FOR UPDATE USING (auth.uid() = id);
 CREATE POLICY "Admins can do everything on profiles" ON public.profiles USING (
-  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+  public.is_admin(auth.uid())
 );
 
 -- Templates Policies
 CREATE POLICY "Anyone can view templates" ON public.templates FOR SELECT USING (true);
 CREATE POLICY "Admins can manage templates" ON public.templates USING (
-  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+  public.is_admin(auth.uid())
 );
 
 -- Purchases Policies
 CREATE POLICY "Users can view own purchases" ON public.purchases FOR SELECT USING (auth.uid() = user_id);
 CREATE POLICY "Users can insert own purchases" ON public.purchases FOR INSERT WITH CHECK (auth.uid() = user_id);
 CREATE POLICY "Admins can manage purchases" ON public.purchases USING (
-  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+  public.is_admin(auth.uid())
 );
 
 -- Sponsors Policies
 CREATE POLICY "Users can view own sponsorships" ON public.sponsors FOR SELECT USING (auth.uid() = user_id);
 CREATE POLICY "Users can insert own sponsorships" ON public.sponsors FOR INSERT WITH CHECK (auth.uid() = user_id);
 CREATE POLICY "Admins can manage sponsors" ON public.sponsors USING (
-  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+  public.is_admin(auth.uid())
 );
 
 -- Blog Posts Policies
 CREATE POLICY "Anyone can view blog posts" ON public.blog_posts FOR SELECT USING (true);
 CREATE POLICY "Admins can manage blog posts" ON public.blog_posts USING (
-  EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
+  public.is_admin(auth.uid())
 );
 
 -- 4. Automatically sync auth.users with profiles on signup
@@ -125,3 +136,29 @@ VALUES
   ('pentingnya-website-umkm', 'Mengapa UMKM Wajib Memiliki Website di Era Digital', 'Banyak bisnis kecil mengandalkan sosial media, namun memiliki website resmi memberikan kelebihan kredibilitas dan kontrol penuh atas penjualan Anda.', 'Di era digital saat ini, kehadiran online merupakan keharusan bagi setiap pelaku usaha kecil dan menengah (UMKM). Meskipun platform media sosial menawarkan cara mudah untuk terhubung dengan pelanggan, memiliki website sendiri memberikan tingkat profesionalisme yang jauh lebih tinggi. Dengan website mandiri, Anda dapat mengontrol penuh merek Anda, melacak perilaku pengunjung, mengoptimalkan SEO di Google, dan memiliki kebebasan tanpa khawatir algoritma media sosial berubah sewaktu-waktu.', '📰', 'Bisnis', 'RemeFlow Team', NOW() - INTERVAL '7 days'),
   ('tips-seo-lokal-umkm', 'Panduan Mudah SEO Lokal untuk Menarik Pelanggan Sekitar', 'Pelajari cara mengoptimalkan Google Business Profile dan kata kunci lokal agar UMKM Anda mudah ditemukan oleh warga terdekat.', 'SEO Lokal (Local Search Engine Optimization) adalah strategi luar biasa untuk membantu UMKM menjangkau pelanggan lokal di daerah mereka. Langkah pertamanya adalah mengklaim dan mengoptimalkan Google Business Profile Anda. Pastikan nama usaha, alamat, dan nomor telepon konsisten di semua platform. Gunakan kata kunci geografis pada konten website Anda, seperti ''Kopi Susu Jakarta Selatan'' atau ''Laundry Terdekat''. Ulasan positif dari pelanggan juga sangat menentukan peringkat pencarian Anda.', '🎯', 'Pemasaran', 'RemeFlow Marketing', NOW() - INTERVAL '6 days')
 ON CONFLICT (id) DO NOTHING;
+
+-- 6. Storage Bucket Configuration
+-- Create a public bucket "sponsor-logos" if it doesn't exist
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('sponsor-logos', 'sponsor-logos', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- Policies for "sponsor-logos" bucket
+-- Allow public access to view images
+CREATE POLICY "Public Access to Logos"
+ON storage.objects FOR SELECT
+USING ( bucket_id = 'sponsor-logos' );
+
+-- Allow authenticated/unauthenticated users to upload files if needed (or restrict to authenticated)
+CREATE POLICY "Public/Authenticated Upload Logos"
+ON storage.objects FOR INSERT
+WITH CHECK ( bucket_id = 'sponsor-logos' );
+
+-- Allow public/authenticated users to update/delete their files
+CREATE POLICY "Update Logos"
+ON storage.objects FOR UPDATE
+USING ( bucket_id = 'sponsor-logos' );
+
+CREATE POLICY "Delete Logos"
+ON storage.objects FOR DELETE
+USING ( bucket_id = 'sponsor-logos' );

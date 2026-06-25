@@ -80,7 +80,7 @@ export async function POST(req: Request) {
               name: templateName,
               description: `Pembelian website template premium ${templateName} untuk UMKM`,
             },
-            unit_amount: templatePrice,
+            unit_amount: templatePrice * 100,
           },
           quantity: 1,
         },

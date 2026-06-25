@@ -64,7 +64,7 @@ export async function POST(req: Request) {
         user_id: userId,
         template_id: templateId,
         status: "active",
-        amount: session.amount_total ? session.amount_total : 0, // Keep in mind IDR is zero-decimal
+        amount: session.amount_total ? (session.amount_total / 100) : 0,
         payment_intent_id: session.id,
       });
     }
