@@ -131,6 +131,28 @@ export default function DashboardPage() {
   const [allUsers, setAllUsers] = useState<AdminUser[]>([]);
   const [allTemplates, setAllTemplates] = useState<TemplateItem[]>([]);
 
+  // Date filter for financial stats
+  const [startDate, setStartDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return d.toISOString().split("T")[0];
+  });
+  const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
+
+  // Audit Logs
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+
+  // Sponsor tracking statistics
+  const [sponsorTracking, setSponsorTracking] = useState<any[]>([]);
+
+  // File uploads
+  const [templateZipFile, setTemplateZipFile] = useState<File | null>(null);
+  const [templateBannerFile, setTemplateBannerFile] = useState<File | null>(null);
+  const [sponsorLogoFile, setSponsorLogoFile] = useState<File | null>(null);
+
+  // Blog editor variables
+  const [blogPreviewMode, setBlogPreviewMode] = useState<boolean>(false);
+
   // Success alert states
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
@@ -203,7 +225,7 @@ export default function DashboardPage() {
       // Determine default active tab if not set
       if (!activeTab) {
         if (userRole === "admin") {
-          setActiveTab("purchases");
+          setActiveTab("financial");
         } else if (userRole === "sponsor") {
           setActiveTab("my-sponsorship");
         } else {
@@ -252,6 +274,21 @@ export default function DashboardPage() {
             .order("created_at", { ascending: false });
           if (dbAllTemplates) setAllTemplates(dbAllTemplates as TemplateItem[]);
         } catch (e) {}
+
+        try {
+          const { data: dbAudit } = await supabase
+            .from("audit_logs")
+            .select("*")
+            .order("created_at", { ascending: false });
+          if (dbAudit) setAuditLogs(dbAudit);
+        } catch (e) {}
+
+        try {
+          const { data: dbTrack } = await supabase
+            .from("sponsor_tracking")
+            .select("*");
+          if (dbTrack) setSponsorTracking(dbTrack);
+        } catch (e) {}
       }
 
       // 2. Fetch Sponsor Data
@@ -262,7 +299,17 @@ export default function DashboardPage() {
             .select("*")
             .eq("user_id", supabaseUser.id)
             .order("created_at", { ascending: false });
-          if (dbMySpons) setMySponsorships(dbMySpons as unknown as Sponsor[]);
+          if (dbMySpons) {
+            setMySponsorships(dbMySpons as unknown as Sponsor[]);
+            const sponsorIds = dbMySpons.map(s => s.id);
+            if (sponsorIds.length > 0) {
+              const { data: dbTrack } = await supabase
+                .from("sponsor_tracking")
+                .select("*")
+                .in("sponsor_id", sponsorIds);
+              if (dbTrack) setSponsorTracking(dbTrack);
+            }
+          }
         } catch (e) {}
       }
 
@@ -313,6 +360,24 @@ export default function DashboardPage() {
     }
   }, [router, supabase]);
 
+  const writeAuditLog = async (action: string, details: string) => {
+    try {
+      const { data: { user: supabaseUser } } = await supabase.auth.getUser();
+      if (!supabaseUser) return;
+      await supabase.from("audit_logs").insert({
+        user_id: supabaseUser.id,
+        action,
+        details
+      });
+      // Refresh audit logs
+      const { data: dbAudit } = await supabase
+        .from("audit_logs")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (dbAudit) setAuditLogs(dbAudit);
+    } catch (e) {}
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     router.push("/login");
@@ -330,6 +395,8 @@ export default function DashboardPage() {
       }
 
       alert("Role berhasil diperbarui!");
+      await writeAuditLog("UPDATE_USER_ROLE", `Mengubah role user ID: ${userId} menjadi ${newRole}`);
+
       // Refresh user profiles
       const { data: dbAllUsers } = await supabase
         .from("profiles")
@@ -362,6 +429,7 @@ export default function DashboardPage() {
 
         if (error) throw error;
         alert("Artikel blog berhasil diperbarui!");
+        await writeAuditLog("UPDATE_BLOG_POST", `Memperbarui artikel ${blogTitle} (ID: ${editingPost.id})`);
       } else {
         // Create article
         const { error } = await supabase
@@ -379,6 +447,7 @@ export default function DashboardPage() {
 
         if (error) throw error;
         alert("Artikel blog berhasil dibuat!");
+        await writeAuditLog("CREATE_BLOG_POST", `Menerbitkan artikel baru ${blogTitle} (ID: ${blogId})`);
       }
 
       // Reset states
@@ -425,6 +494,7 @@ export default function DashboardPage() {
 
       if (error) throw error;
       alert("Artikel blog berhasil dihapus!");
+      await writeAuditLog("DELETE_BLOG_POST", `Menghapus artikel ID: ${id}`);
       setAllPosts(allPosts.filter((post) => post.id !== id));
     } catch (err: any) {
       alert("Gagal menghapus artikel: " + err.message);
@@ -435,17 +505,59 @@ export default function DashboardPage() {
   const handleCreateOrUpdateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     const featuresArray = tFeatures.split(",").map(f => f.trim()).filter(f => f.length > 0);
-    const templateData = {
-      name: tName,
-      category: tCategory,
-      price: Number(tPrice),
-      description: tDescription,
-      image_url: tImageUrl,
-      features: featuresArray,
-      demo_url: tDemoUrl,
-    };
+
+    let bannerUrl = tImageUrl;
+    let fileUrl = "";
+
+    if (editingTemplate) {
+      const { data: currentTpl } = await supabase
+        .from("templates")
+        .select("file_url")
+        .eq("id", editingTemplate.id)
+        .single();
+      if (currentTpl) {
+        fileUrl = currentTpl.file_url || "";
+      }
+    }
 
     try {
+      if (templateBannerFile) {
+        const fileExt = templateBannerFile.name.split(".").pop();
+        const fileName = `${tId || editingTemplate?.id}-${Math.random()}.${fileExt}`;
+        const filePath = `banners/${fileName}`;
+        const { error: uploadError } = await supabase.storage
+          .from("sponsor-logos")
+          .upload(filePath, templateBannerFile);
+        if (!uploadError) {
+          const { data } = supabase.storage.from("sponsor-logos").getPublicUrl(filePath);
+          bannerUrl = data.publicUrl;
+        }
+      }
+
+      if (templateZipFile) {
+        const fileExt = templateZipFile.name.split(".").pop();
+        const fileName = `${tId || editingTemplate?.id}-${Math.random()}.${fileExt}`;
+        const filePath = `templates/${fileName}`;
+        const { error: uploadError } = await supabase.storage
+          .from("sponsor-logos")
+          .upload(filePath, templateZipFile);
+        if (!uploadError) {
+          const { data } = supabase.storage.from("sponsor-logos").getPublicUrl(filePath);
+          fileUrl = data.publicUrl;
+        }
+      }
+
+      const templateData = {
+        name: tName,
+        category: tCategory,
+        price: Number(tPrice),
+        description: tDescription,
+        image_url: bannerUrl,
+        features: featuresArray,
+        demo_url: tDemoUrl,
+        file_url: fileUrl,
+      };
+
       if (editingTemplate) {
         // Update template
         const { error } = await supabase
@@ -454,6 +566,7 @@ export default function DashboardPage() {
           .eq("id", editingTemplate.id);
         if (error) throw error;
         alert("Template berhasil diperbarui!");
+        await writeAuditLog("UPDATE_TEMPLATE", `Memperbarui template ${tName} (ID: ${editingTemplate.id})`);
       } else {
         // Insert new template
         const { error } = await supabase
@@ -464,6 +577,7 @@ export default function DashboardPage() {
           });
         if (error) throw error;
         alert("Template berhasil dibuat!");
+        await writeAuditLog("CREATE_TEMPLATE", `Membuat template baru ${tName} (ID: ${tId})`);
       }
 
       // Reset states
@@ -475,6 +589,8 @@ export default function DashboardPage() {
       setTImageUrl("☕");
       setTFeatures("");
       setTDemoUrl("#");
+      setTemplateZipFile(null);
+      setTemplateBannerFile(null);
       setShowTemplateForm(false);
       setEditingTemplate(null);
 
@@ -511,6 +627,7 @@ export default function DashboardPage() {
         .eq("id", id);
       if (error) throw error;
       alert("Template berhasil dihapus!");
+      await writeAuditLog("DELETE_TEMPLATE", `Menghapus template ID: ${id}`);
       setAllTemplates(allTemplates.filter((t) => t.id !== id));
     } catch (err: any) {
       alert("Gagal menghapus template: " + err.message);
@@ -526,6 +643,7 @@ export default function DashboardPage() {
         .eq("id", purchaseId);
       if (error) throw error;
       alert("Status pembelian berhasil diperbarui!");
+      await writeAuditLog("UPDATE_PURCHASE_STATUS", `Mengubah status transaksi ${purchaseId} menjadi ${newStatus}`);
       
       // Refresh list
       const { data } = await supabase
@@ -547,6 +665,7 @@ export default function DashboardPage() {
         .eq("id", purchaseId);
       if (error) throw error;
       alert("Transaksi pembelian berhasil dihapus!");
+      await writeAuditLog("DELETE_PURCHASE", `Menghapus transaksi pembelian ID: ${purchaseId}`);
       setAllPurchases(allPurchases.filter((p) => p.id !== purchaseId));
     } catch (err: any) {
       alert("Gagal menghapus transaksi: " + err.message);
@@ -562,6 +681,7 @@ export default function DashboardPage() {
         .eq("id", sponsorId);
       if (error) throw error;
       alert("Status sponsorship berhasil diperbarui!");
+      await writeAuditLog("UPDATE_SPONSOR_STATUS", `Mengubah status sponsor ${sponsorId} menjadi ${newStatus}`);
       
       // Refresh list
       const { data } = await supabase
@@ -583,6 +703,7 @@ export default function DashboardPage() {
         .eq("id", sponsorId);
       if (error) throw error;
       alert("Sponsorship berhasil dihapus!");
+      await writeAuditLog("DELETE_SPONSOR", `Menghapus sponsorship ID: ${sponsorId}`);
       setAllSponsors(allSponsors.filter((s) => s.id !== sponsorId));
     } catch (err: any) {
       alert("Gagal menghapus sponsorship: " + err.message);
@@ -594,13 +715,30 @@ export default function DashboardPage() {
     e.preventDefault();
     if (!editingSponsor) return;
 
+    let logoUrl = editingSponsor.logo_url;
+
     try {
+      if (sponsorLogoFile) {
+        const fileExt = sponsorLogoFile.name.split(".").pop();
+        const fileName = `${editingSponsor.id}-${Math.random()}.${fileExt}`;
+        const filePath = `sponsor-logos/${fileName}`;
+        const { error: uploadError } = await supabase.storage
+          .from("sponsor-logos")
+          .upload(filePath, sponsorLogoFile);
+        
+        if (uploadError) throw new Error("Gagal mengunggah logo baru.");
+        
+        const { data } = supabase.storage.from("sponsor-logos").getPublicUrl(filePath);
+        logoUrl = data.publicUrl;
+      }
+
       const { error } = await supabase
         .from("sponsors")
         .update({
           company_name: editCompanyName,
           website_url: editWebsiteUrl,
           email: editEmail,
+          logo_url: logoUrl,
         })
         .eq("id", editingSponsor.id);
 
@@ -608,6 +746,7 @@ export default function DashboardPage() {
 
       alert("Identitas sponsor berhasil diperbarui!");
       setEditingSponsor(null);
+      setSponsorLogoFile(null);
 
       // Refresh list
       const {
@@ -625,6 +764,88 @@ export default function DashboardPage() {
     } catch (err: any) {
       alert("Gagal memperbarui data sponsor: " + err.message);
     }
+  };
+
+  // --- Admin Financial Statistics Calculation ---
+  const filteredPurchasesForStats = allPurchases.filter(p => {
+    if (p.status !== "active") return false;
+    const dateStr = p.created_at.split("T")[0];
+    return dateStr >= startDate && dateStr <= endDate;
+  });
+
+  const filteredSponsorsForStats = allSponsors.filter(s => {
+    if (s.status !== "active") return false;
+    const dateStr = s.created_at.split("T")[0];
+    return dateStr >= startDate && dateStr <= endDate;
+  });
+
+  const totalSalesRevenue = filteredPurchasesForStats.reduce((sum, p) => sum + Number(p.amount), 0);
+  const totalSponsorRevenue = filteredSponsorsForStats.reduce((sum, s) => sum + Number(s.amount), 0);
+  const totalRevenue = totalSalesRevenue + totalSponsorRevenue;
+
+  // Group daily revenue for chart
+  const dailyDataMap: Record<string, { date: string, sales: number, sponsor: number, total: number }> = {};
+  
+  if (startDate && endDate) {
+    let curr = new Date(startDate);
+    const end = new Date(endDate);
+    // Limit to 60 days to prevent infinite loop or huge charts
+    let safetyCount = 0;
+    while (curr <= end && safetyCount < 60) {
+      const key = curr.toISOString().split("T")[0];
+      dailyDataMap[key] = { date: key, sales: 0, sponsor: 0, total: 0 };
+      curr.setDate(curr.getDate() + 1);
+      safetyCount++;
+    }
+
+    filteredPurchasesForStats.forEach(p => {
+      const key = p.created_at.split("T")[0];
+      if (dailyDataMap[key]) {
+        dailyDataMap[key].sales += Number(p.amount);
+        dailyDataMap[key].total += Number(p.amount);
+      }
+    });
+
+    filteredSponsorsForStats.forEach(s => {
+      const key = s.created_at.split("T")[0];
+      if (dailyDataMap[key]) {
+        dailyDataMap[key].sponsor += Number(s.amount);
+        dailyDataMap[key].total += Number(s.amount);
+      }
+    });
+  }
+
+  const dailyChartData = Object.values(dailyDataMap).sort((a, b) => a.date.localeCompare(b.date));
+  const maxRevenueVal = Math.max(...dailyChartData.map(d => d.total), 1000000);
+
+  // --- Sponsor Statistics Calculation ---
+  const sponsorImpressions = sponsorTracking.filter(t => t.action === "impression").length;
+  const sponsorClicks = sponsorTracking.filter(t => t.action === "click").length;
+  const sponsorCtr = sponsorImpressions > 0 ? (sponsorClicks / sponsorImpressions) * 100 : 0;
+
+  const sponsorLast7Days: { date: string, impressions: number, clicks: number }[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const dateStr = d.toISOString().split("T")[0];
+    sponsorLast7Days.push({ date: dateStr, impressions: 0, clicks: 0 });
+  }
+
+  sponsorTracking.forEach(t => {
+    const dateStr = new Date(t.created_at).toISOString().split("T")[0];
+    const dayData = sponsorLast7Days.find(d => d.date === dateStr);
+    if (dayData) {
+      if (t.action === "impression") dayData.impressions++;
+      if (t.action === "click") dayData.clicks++;
+    }
+  });
+
+  const maxSponsorImp = Math.max(...sponsorLast7Days.map(d => d.impressions), 5);
+
+  // Helpers
+  const getUserName = (userId: string) => {
+    const match = allUsers.find(u => u.id === userId);
+    return match?.full_name || userId;
   };
 
   if (loading) {
@@ -733,6 +954,16 @@ export default function DashboardPage() {
           {user?.role === "admin" && (
             <>
               <button
+                onClick={() => setActiveTab("financial")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "financial"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
+              >
+                Dashboard Finansial
+              </button>
+              <button
                 onClick={() => setActiveTab("purchases")}
                 className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
                   activeTab === "purchases"
@@ -782,6 +1013,16 @@ export default function DashboardPage() {
               >
                 Kelola Pengguna
               </button>
+              <button
+                onClick={() => setActiveTab("audit-log")}
+                className={`pb-3 text-sm font-bold border-b-2 transition-all px-1 cursor-pointer whitespace-nowrap ${
+                  activeTab === "audit-log"
+                    ? "border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400"
+                    : "border-transparent text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-350"
+                }`}
+              >
+                Log Audit
+              </button>
             </>
           )}
 
@@ -826,6 +1067,175 @@ export default function DashboardPage() {
 
         {/* Tab Contents */}
         <div className="space-y-6">
+          {/* Admin: Financial Dashboard View */}
+          {activeTab === "financial" && user?.role === "admin" && (
+            <div className="space-y-6 animate-fade-in">
+              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+                <div>
+                  <h2 className="text-xl font-bold">Dashboard Finansial & Statistik</h2>
+                  <p className="text-xs text-zinc-500">Pantau pergerakan transaksi penjualan dan sponsorship secara real-time.</p>
+                </div>
+                
+                {/* Date Filter Form */}
+                <div className="flex flex-wrap items-center gap-3 bg-white p-3 rounded-2xl border border-zinc-200 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm text-xs font-semibold">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-zinc-400">Dari:</span>
+                    <input 
+                      type="date" 
+                      value={startDate} 
+                      onChange={(e) => setStartDate(e.target.value)} 
+                      className="border border-zinc-300 dark:border-zinc-700 rounded-lg p-1.5 focus:outline-none dark:bg-zinc-800 dark:text-white"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-zinc-400">Sampai:</span>
+                    <input 
+                      type="date" 
+                      value={endDate} 
+                      onChange={(e) => setEndDate(e.target.value)} 
+                      className="border border-zinc-300 dark:border-zinc-700 rounded-lg p-1.5 focus:outline-none dark:bg-zinc-800 dark:text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Stats Cards */}
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-3xl border border-zinc-200/80 bg-white p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm">
+                  <span className="text-xs font-bold text-zinc-400 uppercase tracking-wide">Total Pendapatan</span>
+                  <p className="text-2xl font-black mt-2 text-zinc-900 dark:text-white">Rp {totalRevenue.toLocaleString("id-ID")}</p>
+                  <p className="text-[10px] text-indigo-500 font-bold mt-1">Gabungan Penjualan & Sponsor</p>
+                </div>
+                <div className="rounded-3xl border border-zinc-200/80 bg-white p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm">
+                  <span className="text-xs font-bold text-zinc-400 uppercase tracking-wide">Penjualan Aset (Template)</span>
+                  <p className="text-2xl font-black mt-2 text-emerald-600 dark:text-emerald-400">Rp {totalSalesRevenue.toLocaleString("id-ID")}</p>
+                  <p className="text-[10px] text-zinc-500 mt-1">{filteredPurchasesForStats.length} Transaksi Sukses</p>
+                </div>
+                <div className="rounded-3xl border border-zinc-200/80 bg-white p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm">
+                  <span className="text-xs font-bold text-zinc-400 uppercase tracking-wide">Pendapatan Sponsorship</span>
+                  <p className="text-2xl font-black mt-2 text-violet-600 dark:text-violet-400">Rp {totalSponsorRevenue.toLocaleString("id-ID")}</p>
+                  <p className="text-[10px] text-zinc-500 mt-1">{filteredSponsorsForStats.length} Sponsor Aktif</p>
+                </div>
+                <div className="rounded-3xl border border-zinc-200/80 bg-white p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm">
+                  <span className="text-xs font-bold text-zinc-400 uppercase tracking-wide">Konversi Pelanggan</span>
+                  <p className="text-2xl font-black mt-2 text-zinc-900 dark:text-white">
+                    {allPurchases.length > 0 ? ((filteredPurchasesForStats.length / allPurchases.length) * 100).toFixed(1) : 0}%
+                  </p>
+                  <p className="text-[10px] text-zinc-500 mt-1">Rasio Transaksi Sukses / Total</p>
+                </div>
+              </div>
+
+              {/* SVG Income Bar Chart */}
+              <div className="rounded-3xl border border-zinc-200/80 bg-white p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm">
+                <h3 className="text-sm font-bold mb-6">Grafik Pendapatan Harian</h3>
+                {dailyChartData.length === 0 ? (
+                  <p className="text-zinc-500 text-sm py-12 text-center">Silakan pilih rentang tanggal yang valid.</p>
+                ) : (
+                  <div className="w-full flex flex-col justify-between">
+                    <div className="flex-1 flex items-end gap-2 overflow-x-auto pb-4 pt-8 min-h-[250px]">
+                      {dailyChartData.map((d, idx) => {
+                        return (
+                          <div key={idx} className="flex-1 flex flex-col items-center min-w-[32px] group relative">
+                            {/* Tooltip */}
+                            <div className="absolute bottom-full mb-2 bg-zinc-900 text-white text-[10px] rounded-xl p-3 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50 shadow-xl border border-zinc-800">
+                              <p className="font-bold border-b border-zinc-800 pb-1 mb-1">{new Date(d.date).toLocaleDateString("id-ID", { dateStyle: "medium" })}</p>
+                              <p className="text-emerald-400">Sales: Rp {d.sales.toLocaleString("id-ID")}</p>
+                              <p className="text-violet-400">Sponsor: Rp {d.sponsor.toLocaleString("id-ID")}</p>
+                              <p className="border-t border-zinc-800 pt-1 mt-1 font-bold text-indigo-400">Total: Rp {d.total.toLocaleString("id-ID")}</p>
+                            </div>
+                            {/* Stacked Bar Container */}
+                            <div className="w-full flex flex-col gap-0.5 justify-end h-40">
+                              {d.sponsor > 0 && (
+                                <div 
+                                  className="w-full bg-gradient-to-t from-violet-600 to-indigo-500 hover:brightness-110 transition-all rounded-sm"
+                                  style={{ height: `${(d.sponsor / maxRevenueVal) * 160}px` }}
+                                />
+                              )}
+                              {d.sales > 0 && (
+                                <div 
+                                  className="w-full bg-gradient-to-t from-emerald-500 to-teal-400 hover:brightness-110 transition-all rounded-sm"
+                                  style={{ height: `${(d.sales / maxRevenueVal) * 160}px` }}
+                                />
+                              )}
+                              {d.total === 0 && (
+                                <div className="w-full bg-zinc-200 dark:bg-zinc-800 rounded-sm" style={{ height: "4px" }} />
+                              )}
+                            </div>
+                            <span className="text-[9px] text-zinc-400 mt-2 font-semibold rotate-45 origin-top-left whitespace-nowrap translate-x-1 translate-y-1">
+                              {new Date(d.date).toLocaleDateString("id-ID", { day: "2-digit", month: "short" })}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {/* Legend */}
+                    <div className="mt-8 pt-6 border-t border-zinc-150 dark:border-zinc-800/60 flex flex-wrap gap-4 text-xs font-semibold text-zinc-500">
+                      <div className="flex items-center gap-1.5">
+                        <div className="h-3 w-3 rounded-full bg-emerald-500" />
+                        <span>Penjualan Aset (Template)</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <div className="h-3 w-3 rounded-full bg-violet-600" />
+                        <span>Sponsorship Brand</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Admin: Audit Logs View */}
+          {activeTab === "audit-log" && user?.role === "admin" && (
+            <div className="space-y-6 animate-fade-in">
+              <div>
+                <h2 className="text-xl font-bold">Log Aktivitas Sistem</h2>
+                <p className="text-xs text-zinc-500">Catatan riwayat perubahan administratif yang dilakukan oleh admin.</p>
+              </div>
+
+              {auditLogs.length === 0 ? (
+                <p className="text-zinc-500 text-sm py-8 text-center bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl">Belum ada log aktivitas tercatat.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead>
+                      <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 text-xs font-bold text-zinc-500 uppercase">
+                        <th className="px-6 py-4">Aksi / Event</th>
+                        <th className="px-6 py-4">Pelaku (Admin)</th>
+                        <th className="px-6 py-4">Rincian Perubahan</th>
+                        <th className="px-6 py-4">Tanggal & Waktu</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 text-xs">
+                      {auditLogs.map((log) => (
+                        <tr key={log.id} className="hover:bg-zinc-50/40 dark:hover:bg-zinc-800/30">
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold border capitalize ${
+                              log.action.includes("DELETE")
+                                ? "bg-red-50 text-red-700 border-red-200 dark:bg-red-950/40 dark:text-red-400"
+                                : log.action.includes("CREATE")
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400"
+                                : "bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-400"
+                            }`}>
+                              {log.action.replace(/_/g, " ")}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 font-semibold text-zinc-900 dark:text-white">
+                            {getUserName(log.user_id)}
+                          </td>
+                          <td className="px-6 py-4 text-zinc-600 dark:text-zinc-400 max-w-sm break-words">{log.details}</td>
+                          <td className="px-6 py-4 text-zinc-500 font-mono text-[10px]">
+                            {new Date(log.created_at).toLocaleString("id-ID")}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Admin: Purchases View */}
           {activeTab === "purchases" && user?.role === "admin" && (
             <div>
@@ -1023,6 +1433,35 @@ export default function DashboardPage() {
                         onChange={(e) => setTDescription(e.target.value)}
                         className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
                       />
+                    </div>
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">File ZIP Produk (.zip - Opsional)</label>
+                        <input
+                          type="file"
+                          accept=".zip"
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files[0]) {
+                              setTemplateZipFile(e.target.files[0]);
+                            }
+                          }}
+                          className="w-full text-xs text-zinc-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-950/40 dark:file:text-indigo-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Gambar Banner / Screenshot (Opsional)</label>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files[0]) {
+                              setTemplateBannerFile(e.target.files[0]);
+                            }
+                          }}
+                          className="w-full text-xs text-zinc-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-950/40 dark:file:text-indigo-400"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex gap-2">
@@ -1289,15 +1728,49 @@ export default function DashboardPage() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-zinc-500 mb-1">Konten Lengkap</label>
-                      <textarea
-                        required
-                        rows={6}
-                        placeholder="Tulis seluruh paragraf isi artikel di sini..."
-                        value={blogContent}
-                        onChange={(e) => setBlogContent(e.target.value)}
-                        className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
-                      />
+                      <div className="flex justify-between items-center mb-1">
+                        <label className="block text-xs font-semibold text-zinc-500">Konten Lengkap</label>
+                        <button
+                          type="button"
+                          onClick={() => setBlogPreviewMode(!blogPreviewMode)}
+                          className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        >
+                          {blogPreviewMode ? "✍️ Mode Edit" : "👁️ Mode Pratinjau"}
+                        </button>
+                      </div>
+                      
+                      {blogPreviewMode ? (
+                        <div className="w-full min-h-[150px] max-h-[300px] overflow-y-auto rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 p-4 text-xs whitespace-pre-wrap leading-relaxed prose prose-zinc dark:prose-invert">
+                          {blogContent ? (
+                            blogContent.split("\n\n").map((para, i) => {
+                              if (para.startsWith("# ")) return <h1 key={i} className="text-lg font-bold mt-3 mb-1.5">{para.substring(2)}</h1>;
+                              if (para.startsWith("## ")) return <h2 key={i} className="text-base font-bold mt-2.5 mb-1">{para.substring(3)}</h2>;
+                              if (para.startsWith("### ")) return <h3 key={i} className="text-sm font-bold mt-2 mb-1">{para.substring(4)}</h3>;
+                              if (para.trim().startsWith("- ")) {
+                                return (
+                                  <ul key={i} className="list-disc pl-4 space-y-0.5 my-1">
+                                    {para.split("\n").map((li, j) => (
+                                      <li key={j}>{li.substring(li.indexOf("- ") + 2)}</li>
+                                    ))}
+                                  </ul>
+                                );
+                              }
+                              return <p key={i} className="mb-2">{para}</p>;
+                            })
+                          ) : (
+                            <span className="text-zinc-400 italic">Belum ada konten ditulis.</span>
+                          )}
+                        </div>
+                      ) : (
+                        <textarea
+                          required
+                          rows={6}
+                          placeholder="Tulis seluruh paragraf isi artikel di sini (mendukung format markdown dasar seperti # Heading dan - List)..."
+                          value={blogContent}
+                          onChange={(e) => setBlogContent(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      )}
                     </div>
 
                     <button
@@ -1439,15 +1912,30 @@ export default function DashboardPage() {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-500 mb-1">Website URL</label>
-                      <input
-                        type="url"
-                        required
-                        value={editWebsiteUrl}
-                        onChange={(e) => setEditWebsiteUrl(e.target.value)}
-                        className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
-                      />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Website URL</label>
+                        <input
+                          type="url"
+                          required
+                          value={editWebsiteUrl}
+                          onChange={(e) => setEditWebsiteUrl(e.target.value)}
+                          className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-800 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-zinc-500 mb-1">Logo Baru (Opsional)</label>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            if (e.target.files && e.target.files[0]) {
+                              setSponsorLogoFile(e.target.files[0]);
+                            }
+                          }}
+                          className="w-full text-xs text-zinc-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 dark:file:bg-indigo-950/40 dark:file:text-indigo-400"
+                        />
+                      </div>
                     </div>
 
                     <div className="flex gap-2">
@@ -1466,6 +1954,58 @@ export default function DashboardPage() {
                       </button>
                     </div>
                   </form>
+                </div>
+              )}
+
+              {mySponsorships.length > 0 && (
+                <div className="mb-8 rounded-3xl border border-zinc-200/80 bg-white p-6 dark:bg-zinc-900 dark:border-zinc-800 shadow-sm space-y-6">
+                  <div>
+                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Statistik Visibilitas Sponsor</h3>
+                    <p className="text-xs text-zinc-500">Performa penayangan logo brand Anda di landing page utama RemeFlow.</p>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="bg-zinc-50 dark:bg-zinc-800/40 p-4 rounded-2xl border border-zinc-150 dark:border-zinc-800">
+                      <span className="text-[10px] font-bold text-zinc-400 uppercase">Total Impresi</span>
+                      <p className="text-xl font-black text-zinc-900 dark:text-white mt-1">{sponsorImpressions.toLocaleString("id-ID")}</p>
+                      <p className="text-[9px] text-zinc-500 mt-0.5">Dilihat oleh pengunjung</p>
+                    </div>
+                    <div className="bg-zinc-50 dark:bg-zinc-800/40 p-4 rounded-2xl border border-zinc-150 dark:border-zinc-800">
+                      <span className="text-[10px] font-bold text-zinc-400 uppercase">Total Klik Logo</span>
+                      <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{sponsorClicks.toLocaleString("id-ID")}</p>
+                      <p className="text-[9px] text-zinc-500 mt-0.5">Membuka tautan website</p>
+                    </div>
+                    <div className="bg-zinc-50 dark:bg-zinc-800/40 p-4 rounded-2xl border border-zinc-150 dark:border-zinc-800">
+                      <span className="text-[10px] font-bold text-zinc-400 uppercase">Click-Through Rate (CTR)</span>
+                      <p className="text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">{sponsorCtr.toFixed(1)}%</p>
+                      <p className="text-[9px] text-zinc-500 mt-0.5">Rasio klik dibanding impresi</p>
+                    </div>
+                  </div>
+
+                  {/* Trend chart */}
+                  <div>
+                    <span className="text-[10px] font-bold text-zinc-400 uppercase">Tren Impresi (7 Hari Terakhir)</span>
+                    <div className="flex items-end gap-2 h-20 pt-6 mt-2">
+                      {sponsorLast7Days.map((d, i) => {
+                        return (
+                          <div key={i} className="flex-1 flex flex-col items-center group relative min-w-[20px]">
+                            {/* Bar */}
+                            <div 
+                              className="w-full bg-indigo-500 rounded-t-sm hover:bg-indigo-450 transition-all cursor-pointer"
+                              style={{ height: `${(d.impressions / maxSponsorImp) * 50}px` }}
+                            />
+                            {/* Date Label */}
+                            <span className="text-[8px] text-zinc-400 mt-1.5 font-mono select-none">
+                              {new Date(d.date).toLocaleDateString("id-ID", { day: "2-digit", month: "short" })}
+                            </span>
+                            {/* Tooltip */}
+                            <div className="absolute bottom-full mb-1 bg-zinc-900 text-white text-[9px] rounded-lg p-1.5 opacity-0 group-hover:opacity-100 pointer-events-none whitespace-nowrap z-50">
+                              {d.impressions} Impresi • {d.clicks} Klik
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 

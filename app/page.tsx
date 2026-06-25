@@ -89,6 +89,71 @@ const portfolios = [
   },
 ];
 
+interface SponsorLogoItemProps {
+  sponsor: any;
+}
+
+const SponsorLogoItem: React.FC<SponsorLogoItemProps> = ({ sponsor }) => {
+  const [tracked, setTracked] = useState(false);
+  const elementRef = React.useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && !tracked) {
+            setTracked(true);
+            fetch("/api/sponsors/track", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sponsorId: sponsor.id, action: "impression" }),
+            }).catch(() => {});
+          }
+        });
+      },
+      { threshold: 0.1 }
+    );
+
+    if (elementRef.current) {
+      observer.observe(elementRef.current);
+    }
+
+    return () => {
+      if (elementRef.current) {
+        observer.unobserve(elementRef.current);
+      }
+    };
+  }, [sponsor.id, tracked]);
+
+  const handleClick = () => {
+    fetch("/api/sponsors/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sponsorId: sponsor.id, action: "click" }),
+    }).catch(() => {});
+  };
+
+  return (
+    <a
+      ref={elementRef}
+      href={sponsor.website_url}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={handleClick}
+      className="flex flex-col items-center gap-2 group transition-all"
+    >
+      <img
+        src={sponsor.logo_url || ""}
+        alt={sponsor.company_name}
+        className={`h-12 w-auto object-contain transition-transform group-hover:scale-105 duration-350 ${
+          sponsor.tier === "platinum" ? "max-h-16" : sponsor.tier === "gold" ? "max-h-12" : "max-h-9"
+        }`}
+      />
+      <span className="text-[10px] font-bold text-zinc-400 group-hover:text-indigo-500 uppercase tracking-widest">{sponsor.company_name}</span>
+    </a>
+  );
+};
+
 export default function Home() {
   const supabase = createClient();
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
@@ -185,22 +250,7 @@ export default function Home() {
               </p>
               <div className="flex flex-wrap justify-center items-center gap-10 md:gap-16">
                 {sponsors.map((sp) => (
-                  <a
-                    key={sp.id}
-                    href={sp.website_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex flex-col items-center gap-2 group transition-all"
-                  >
-                    <img
-                      src={sp.logo_url}
-                      alt={sp.company_name}
-                      className={`h-12 w-auto object-contain transition-transform group-hover:scale-105 duration-350 ${
-                        sp.tier === "platinum" ? "max-h-16" : sp.tier === "gold" ? "max-h-12" : "max-h-9"
-                      }`}
-                    />
-                    <span className="text-[10px] font-bold text-zinc-400 group-hover:text-indigo-500 uppercase tracking-widest">{sp.company_name}</span>
-                  </a>
+                  <SponsorLogoItem key={sp.id} sponsor={sp} />
                 ))}
               </div>
             </div>

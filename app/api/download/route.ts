@@ -35,6 +35,28 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Akses ditolak. Anda belum membeli template ini atau status pembayaran belum aktif." }, { status: 403 });
     }
 
+    // Fetch actual template file_url if available
+    const { data: templateData } = await supabase
+      .from("templates")
+      .select("file_url")
+      .eq("id", templateId)
+      .single();
+
+    if (templateData?.file_url) {
+      if (templateData.file_url.startsWith("http://") || templateData.file_url.startsWith("https://")) {
+        return NextResponse.redirect(templateData.file_url);
+      } else {
+        // Generate a signed URL for private Supabase Storage files
+        const { data: signedData, error: signedError } = await supabase.storage
+          .from("template-files")
+          .createSignedUrl(templateData.file_url, 60);
+
+        if (!signedError && signedData?.signedUrl) {
+          return NextResponse.redirect(signedData.signedUrl);
+        }
+      }
+    }
+
     const fileContent = `==================================================\nREMEFLOW DIGITAL AGENCY - ASET DIGITAL TEMPLATE\n==================================================\nTemplate ID: ${templateId}\nLisensi: Personal Use License\nUser ID: ${user.id}\nPurchase ID: ${purchase.id}\nTanggal Unduh: ${new Date().toLocaleString("id-ID")}\n\nTerima kasih telah mempercayakan kebutuhan website bisnis/UMKM Anda kepada RemeFlow Digital Agency.\nFormat aset ini disajikan secara otomatis berbasis sistem web terintegrasi.`;
     
     return new Response(fileContent, {
