@@ -1,4 +1,5 @@
 import React from "react";
+import { AppLogo } from "./app-logo";
 
 export default function Footer() {
   return (
@@ -8,22 +9,7 @@ export default function Footer() {
           {/* Logo & Description */}
           <div className="space-y-6 xl:col-span-1">
             <div className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 shadow-md">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth={2.5}
-                  stroke="currentColor"
-                  className="h-5 w-5 text-white"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="m3.75 13.5 10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75Z"
-                  />
-                </svg>
-              </div>
+              <AppLogo className="size-6" />
               <span className="text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
                 Reme<span className="bg-gradient-to-r from-indigo-600 to-violet-500 bg-clip-text text-transparent">Flow</span>
               </span>
